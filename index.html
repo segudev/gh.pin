@@ -73,14 +73,18 @@
 <div class="layout collapsed" id="layout">
   <main class="grid-wrap">
     <h1 class="sr-only">gh.pin</h1>
-    <div class="filter" id="filter"></div>
-    <div class="grid" id="grid">
-      <div class="card add-tile" id="addTile">
-        <form class="add" id="addForm">
-          <input id="addInput" aria-label="add a pin: paste a github url or owner/repo" placeholder="paste a github url or owner/repo" autocomplete="off" spellcheck="false">
-        </form>
-      </div>
+    <div class="toolbar" id="toolbar">
+      <form class="add" id="addForm">
+        <input id="addInput" aria-label="add a pin: paste a github url or owner/repo" placeholder="add owner/repo or github url" autocomplete="off" spellcheck="false">
+      </form>
+      <div class="filter" id="filter"></div>
+      <label class="sort">
+        <span class="k">sort</span>
+        <select id="sort"></select>
+        <svg class="sort-chev" width="10" height="10" aria-hidden="true"><use href="#i-chev"/></svg>
+      </label>
     </div>
+    <div class="grid" id="grid"></div>
     <div class="empty-state" id="emptyState" hidden>
       <img class="logo" src="/logo.png" alt="gh.pin logo" width="240" height="263">
       <div class="brand">gh.pin</div>
@@ -115,41 +119,35 @@
     <div class="card-actions">
       <button data-card-act="refresh" type="button" aria-label="refresh" data-tip="refresh"><svg width="12" height="12"><use href="#i-sync"/></svg></button>
       <button data-card-act="details" type="button" aria-label="details" data-tip="details"><svg width="12" height="12"><use href="#i-chart"/></svg></button>
+      <button data-card-act="tags" type="button" aria-label="edit tags" data-tip="edit tags"><svg width="12" height="12"><use href="#i-tag"/></svg></button>
       <button data-card-act="open" type="button" aria-label="open on github" data-tip="open on github"><svg width="12" height="12"><use href="#i-ext"/></svg></button>
       <button data-card-act="unpin" type="button" aria-label="unpin" data-tip="unpin"><svg width="12" height="12"><use href="#i-x"/></svg></button>
     </div>
     <div class="body">
-      <div class="path-row">
-        <span class="path"><span class="o" data-owner></span><span data-repo></span></span>
-        <span class="age tip tip-r"><span class="dot" data-dot></span> <span class="k">commit</span> <span data-age></span></span>
+      <div class="head">
+        <span class="owner" data-owner></span>
+        <span class="age tip tip-r"><span class="dot" data-dot></span><span data-age></span></span>
       </div>
-      <div class="row">
-        <p class="desc" data-desc></p>
-        <div class="spark tip tip-r">
+      <h3 class="repo" data-repo></h3>
+      <p class="desc" data-desc></p>
+      <div class="trend">
+        <span class="stars"><svg width="12" height="12"><use href="#i-star"/></svg><span data-stars></span><span class="fire tip" data-fire hidden></span></span>
+        <span class="spark tip tip-r" hidden>
           <svg viewBox="0 0 200 22" preserveAspectRatio="none" data-spark></svg>
-          <div class="spark-meta">
-            <span class="k spark-k"><svg width="8" height="8"><use href="#i-star"/></svg><span data-spark-label></span></span>
-            <span class="growth" data-growth></span>
-          </div>
-        </div>
+          <span class="growth" data-growth></span>
+        </span>
       </div>
-      <div class="icons">
-        <span class="it"><svg width="12" height="12"><use href="#i-star"/></svg> <span data-stars></span><span class="fire tip" data-fire hidden></span></span>
-        <span class="it"><svg width="12" height="12"><use href="#i-fork"/></svg> <span data-forks></span></span>
-        <span class="it"><svg width="12" height="12"><use href="#i-pr"/></svg> <span data-prs></span></span>
+      <div class="meta">
+        <span class="it" title="forks"><svg width="11" height="11"><use href="#i-fork"/></svg><span data-forks></span></span>
+        <span class="it" title="open pull requests"><svg width="11" height="11"><use href="#i-pr"/></svg><span data-prs></span></span>
+        <span class="rel tip tip-r" data-rel-line hidden>
+          <svg width="11" height="11"><use href="#i-tag"/></svg>
+          <span class="rel-tag" data-rel-tag></span>
+          <span class="rel-when" data-rel-when></span>
+          <span class="rel-new" data-rel-new hidden>new</span>
+        </span>
       </div>
-      <div class="rel-line tip" data-rel-line hidden>
-        <svg class="rel-ic" width="11" height="11"><use href="#i-tag"/></svg>
-        <span class="rel-tag" data-rel-tag></span>
-        <span class="rel-when" data-rel-when></span>
-        <span class="rel-new" data-rel-new hidden>new</span>
-      </div>
-      <div class="tags-row">
-        <div class="tags" data-tags></div>
-        <button class="edit-btn" data-edit type="button" aria-label="edit tags">
-          <svg width="11" height="11"><use href="#i-pencil"/></svg>
-        </button>
-      </div>
+      <div class="tags" data-tags hidden></div>
     </div>
   </article>
 </template>

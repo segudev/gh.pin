@@ -4,6 +4,7 @@ import { heroCandidates } from './lib/cover';
 import { withFlip } from './lib/flip';
 import { healthFromLastCommit, type Health } from './lib/health';
 import { relativeTime, formatStars } from './lib/time';
+import { sortPins } from './lib/sort';
 import { buildSparkline } from './ui/sparkline';
 import { buildSidebarContext, renderSidebar } from './ui/sidebarRender';
 import { selectPin } from './ui/drawer';
@@ -23,22 +24,24 @@ export async function render(state: AppState): Promise<void> {
   pinById.clear();
   for (const pin of state.pins) pinById.set(pin.id, pin);
 
-  const visible = state.filterTag
+  const filtered = state.filterTag
     ? state.pins.filter((p) => p.tags.includes(state.filterTag!))
     : state.pins;
 
   const gridKey =
-    visible
+    filtered
       .map((p) => `${p.id};${p.tags.join(',')};${p.coverUrl ?? ''};${(p.coverCandidates ?? []).length}`)
-      .join('|') + `#${state.filterTag}#${state.tick}`;
+      .join('|') + `#${state.filterTag}#${state.sortBy}#${state.tick}`;
 
   if (gridKey !== lastGridKey) {
     lastGridKey = gridKey;
     await Promise.all(
-      visible.map(async (pin) => {
+      filtered.map(async (pin) => {
         cardSnapshots.set(pin.id, await latestSnapshots(pin.id, 30));
       }),
     );
+    // sort after loading: most keys read the latest snapshot
+    const visible = sortPins(filtered, state.sortBy, (id) => cardSnapshots.get(id) ?? []);
     renderFilter(state);
     renderGrid(state, visible);
   }
@@ -93,26 +96,27 @@ let hasRenderedGrid = false;
 
 function renderGrid(state: AppState, visible: Pin[]): void {
   const grid = document.getElementById('grid')!;
-  const addTile = document.getElementById('addTile')!;
+  if (!hasRenderedGrid) watchGridWidth(grid);
+  const rows = state.sortBy !== 'manual' && visible.length > 0;
 
-  // the fragment must be built inside the mutate callback: appending an
-  // attached card to a fragment detaches it, so building it earlier would
-  // leave withFlip nothing to measure and every card would count as new
+  // cards must be re-parented inside the mutate callback: moving an attached
+  // card detaches it, so doing it earlier would leave withFlip nothing to
+  // measure and every card would count as new
   withFlip(
     grid,
     () => {
-      const frag = document.createDocumentFragment();
-      frag.append(addTile);
-      for (const pin of visible) {
+      const cards = visible.map((pin) => {
         let card = cardEls.get(pin.id);
         if (!card) {
           card = createCard(pin.id);
           cardEls.set(pin.id, card);
         }
         fillCard(card, pin, cardSnapshots.get(pin.id) ?? []);
-        frag.append(card);
-      }
-      grid.replaceChildren(frag);
+        // dragging writes the custom order, so it only makes sense there
+        card.draggable = state.sortBy === 'manual';
+        return card;
+      });
+      layoutGrid(grid, cards, rows);
     },
     { animateNew: hasRenderedGrid },
   );
@@ -124,18 +128,67 @@ function renderGrid(state: AppState, visible: Pin[]): void {
   }
 }
 
+// custom order uses CSS columns, which fill top to bottom: drag reordering
+// works on that DOM order. sorted views must read across rows instead (rank 2
+// beside rank 1, not under it), so cards are dealt round-robin into flex columns.
+let rowCards: HTMLElement[] = [];
+let rowCols = 0; // column count of the current row layout, 0 in column mode
+
+function layoutGrid(grid: HTMLElement, cards: HTMLElement[], rows: boolean): void {
+  grid.classList.toggle('rows', rows);
+  if (!rows) {
+    rowCards = [];
+    rowCols = 0;
+    grid.replaceChildren(...cards);
+    return;
+  }
+  rowCards = cards;
+  rowCols = gridColumnCount(grid);
+  const cols = Array.from({ length: rowCols }, () => {
+    const col = document.createElement('div');
+    col.className = 'grid-col';
+    return col;
+  });
+  cards.forEach((card, i) => cols[i % rowCols].append(card));
+  grid.replaceChildren(...cols);
+}
+
+// the count CSS columns would use: the `columns` shorthand from the stylesheet
+// (max count + min width per breakpoint) applied to the current grid width
+function gridColumnCount(grid: HTMLElement): number {
+  const cs = getComputedStyle(grid);
+  const max = parseInt(cs.columnCount, 10) || 1;
+  const minW = parseFloat(cs.columnWidth);
+  const gap = parseFloat(cs.columnGap) || 0;
+  const fit = minW ? Math.floor((grid.clientWidth + gap) / (minW + gap)) : max;
+  return Math.max(1, Math.min(max, fit));
+}
+
+// the sidebar and window resizes change the grid width without a render
+function watchGridWidth(grid: HTMLElement): void {
+  new ResizeObserver(() => {
+    if (!rowCols || gridColumnCount(grid) === rowCols) return;
+    withFlip(grid, () => layoutGrid(grid, rowCards, true));
+  }).observe(grid);
+}
+
 function createCard(id: string): HTMLElement {
   const tpl = document.getElementById('t-card') as HTMLTemplateElement;
   const node = tpl.content.cloneNode(true) as DocumentFragment;
   const card = node.querySelector<HTMLElement>('.card')!;
   card.dataset.id = id;
-  card.draggable = true;
   card.tabIndex = 0;
   card.setAttribute('role', 'button');
 
   card.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest('.chip, .edit-btn, .tag-input, .card-actions, .cover-nav')) return;
+    const chip = t.closest<HTMLElement>('.chip');
+    if (chip) {
+      // a tag on a card is a shortcut to that tag's filter
+      setState({ filterTag: chip.dataset.tag ?? null });
+      return;
+    }
+    if (t.closest('.tag-input, .card-actions, .cover-nav')) return;
     selectPin(id);
   });
   card.addEventListener('keydown', (e) => {
@@ -145,13 +198,6 @@ function createCard(id: string): HTMLElement {
       selectPin(id);
     }
   });
-  const editBtn = card.querySelector<HTMLButtonElement>('[data-edit]');
-  editBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const pin = pinById.get(id);
-    if (pin) enterTagEdit(card, pin);
-  });
-
   card.querySelectorAll<HTMLButtonElement>('[data-card-act]').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
@@ -162,6 +208,8 @@ function createCard(id: string): HTMLElement {
         window.open(`https://github.com/${pin.owner}/${pin.repo}`, '_blank', 'noopener');
       } else if (act === 'details') {
         selectPin(id, 'detail');
+      } else if (act === 'tags') {
+        enterTagEdit(card, pin);
       } else if (act === 'refresh') {
         btn.classList.add('busy');
         try {
@@ -228,13 +276,8 @@ function applySelection(state: AppState): void {
 }
 
 function enterTagEdit(card: HTMLElement, pin: Pin): void {
-  const tagsRow = card.querySelector<HTMLElement>('.tags-row');
-  if (!tagsRow) return;
-  const editBtn = tagsRow.querySelector<HTMLElement>('[data-edit]');
-  if (editBtn) editBtn.style.visibility = 'hidden';
-
-  const tagsEl = tagsRow.querySelector<HTMLElement>('.tags');
-  if (!tagsEl) return;
+  const tagsEl = card.querySelector<HTMLElement>('[data-tags]');
+  if (!tagsEl || !tagsEl.isConnected) return; // already editing
   const original = pin.tags.join(', ');
   const input = document.createElement('input');
   input.type = 'text';
@@ -252,7 +295,6 @@ function enterTagEdit(card: HTMLElement, pin: Pin): void {
     done = true;
     const value = input.value;
     input.replaceWith(tagsEl);
-    if (editBtn) editBtn.style.visibility = '';
     if (save && value !== original) {
       const tags = value
         .split(',')
@@ -279,7 +321,7 @@ function fillCard(card: HTMLElement, pin: Pin, snaps: Snapshot[]): void {
   applyTint(card, pin.id);
   setHero(card, pin);
 
-  setText(card, '[data-owner]', `${pin.owner}/`);
+  setText(card, '[data-owner]', pin.owner);
   setText(card, '[data-repo]', pin.repo);
   card.setAttribute('aria-label', `${pin.owner}/${pin.repo}`);
 
@@ -289,7 +331,7 @@ function fillCard(card: HTMLElement, pin: Pin, snaps: Snapshot[]): void {
   const lastCommit = latest?.lastCommitAt;
   const health = healthFromLastCommit(lastCommit);
   if (dot) dot.className = `dot dot-${health}`;
-  if (ageEl) ageEl.textContent = lastCommit ? `${relativeTime(lastCommit)} ago` : '--';
+  if (ageEl) ageEl.textContent = lastCommit ? relativeTime(lastCommit) : '--';
   const age = card.querySelector<HTMLElement>('.age');
   if (age) {
     age.dataset.tip = lastCommit
@@ -297,7 +339,11 @@ function fillCard(card: HTMLElement, pin: Pin, snaps: Snapshot[]): void {
       : 'no commit data yet';
   }
 
-  setText(card, '[data-desc]', pin.description ?? 'no description.');
+  const desc = card.querySelector<HTMLElement>('[data-desc]');
+  if (desc) {
+    desc.textContent = pin.description ?? '';
+    desc.hidden = !pin.description;
+  }
 
   const sparkWrap = card.querySelector<HTMLElement>('.spark');
   if (sparkWrap) sparkWrap.hidden = snaps.length < 2;
@@ -305,7 +351,6 @@ function fillCard(card: HTMLElement, pin: Pin, snaps: Snapshot[]): void {
     const spark = buildSparkline(snaps);
     const oldest = snaps[snaps.length - 1];
     const windowLabel = relativeTime(oldest.takenAt);
-    setText(card, '[data-spark-label]', windowLabel);
     if (sparkWrap) {
       sparkWrap.dataset.tip =
         spark.growthPct === null
@@ -314,8 +359,8 @@ function fillCard(card: HTMLElement, pin: Pin, snaps: Snapshot[]): void {
     }
     const sparkSvg = card.querySelector<SVGElement>('[data-spark]');
     if (sparkSvg) {
-      const stroke = spark.flat ? '#8b919e' : '#15171c';
-      sparkSvg.innerHTML = `<polyline points="${spark.points}" stroke="${stroke}" stroke-width="1" fill="none"/>`;
+      sparkSvg.classList.toggle('flat', spark.flat);
+      sparkSvg.innerHTML = `<polyline points="${spark.points}" stroke="currentColor" stroke-width="1.25" fill="none" vector-effect="non-scaling-stroke"/>`;
     }
     const growth = card.querySelector<HTMLElement>('[data-growth]');
     if (growth) {
@@ -350,10 +395,9 @@ function fillCard(card: HTMLElement, pin: Pin, snaps: Snapshot[]): void {
     relLine.hidden = !tag;
     if (tag) {
       setText(relLine, '[data-rel-tag]', tag);
-      const when = latest?.latestReleasePublishedAt
-        ? `${relativeTime(latest.latestReleasePublishedAt)} ago`
-        : '';
-      setText(relLine, '[data-rel-when]', when);
+      const age = latest?.latestReleasePublishedAt ? relativeTime(latest.latestReleasePublishedAt) : '';
+      const when = age ? `${age} ago` : '';
+      setText(relLine, '[data-rel-when]', age);
       const isNew = !!(snaps[1]?.latestReleaseTag && snaps[1].latestReleaseTag !== tag);
       relLine.dataset.tip = isNew
         ? `latest release ${tag}${when ? `, published ${when}` : ''} . new since your last check (was ${snaps[1]!.latestReleaseTag})`
@@ -366,9 +410,12 @@ function fillCard(card: HTMLElement, pin: Pin, snaps: Snapshot[]): void {
   const tags = card.querySelector<HTMLElement>('[data-tags]');
   if (tags) {
     tags.replaceChildren();
+    tags.hidden = pin.tags.length === 0;
     for (const tag of pin.tags) {
       const span = document.createElement('span');
       span.className = 'chip';
+      span.dataset.tag = tag;
+      span.title = `show only ${tag}`;
       span.textContent = tag;
       span.style.cssText = tagStyle(tag);
       tags.append(span);
@@ -430,7 +477,7 @@ function renderFooter(state: AppState): void {
   const footer = document.getElementById('footer')!;
   const parts: string[] = [];
   parts.push(`${state.pins.length} pins`);
-  if (state.pins.length > 0) parts.push('drag to rearrange');
+  if (state.pins.length > 0 && state.sortBy === 'manual') parts.push('drag to rearrange');
   if (state.rateRemaining !== null && state.rateLimit !== null) {
     parts.push(`api ${state.rateRemaining}/${state.rateLimit}`);
   }

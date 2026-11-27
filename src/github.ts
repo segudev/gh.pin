@@ -78,6 +78,7 @@ export interface RepoInfo {
   forks_count: number;
   open_issues_count: number;
   pushed_at: string;
+  created_at: string;
   topics: string[];
   owner: { avatar_url: string };
 }

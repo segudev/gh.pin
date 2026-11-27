@@ -12,6 +12,7 @@ export interface Pin {
   avatarUrl?: string;
   coverUrl?: string;
   coverCandidates?: string[];
+  createdAt?: number; // repo creation on github, filled on refresh
 }
 
 export interface Snapshot {

@@ -3,6 +3,7 @@ import { setState, subscribe, getState } from './state';
 import { render } from './render';
 import { initAddPin, initGlobalPaste, openSettingsDialog, maybePromptForToken } from './ui/addPin';
 import { initFilter } from './ui/filter';
+import { initSort } from './ui/sort';
 import { initDrawer, selectPin, collapseSidebar } from './ui/drawer';
 import { initDrag } from './ui/drag';
 import { onRateChange, RateLimitError } from './github';
@@ -13,6 +14,7 @@ async function boot(): Promise<void> {
   initAddPin();
   initGlobalPaste();
   initFilter();
+  await initSort();
   initDrawer();
   initDrag();
 

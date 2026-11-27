@@ -1,6 +1,7 @@
 :root {
   --bg: #f6f7f9;
   --bg-2: #eceef2;
+  --surface: #ffffff;
   --ink: #15171c;
   --ink-2: #4d5360;
   --ink-3: #8b919e;
@@ -45,36 +46,30 @@ a { color: inherit; text-decoration: none; }
   border: 0;
 }
 
-/* ---------- add tile ---------- */
 .brand { font-style: italic; font-weight: 500; letter-spacing: -0.02em; }
-.add-tile {
-  background: transparent;
-  border: 1px dashed var(--rule);
-  box-shadow: none;
-  cursor: text;
-  padding: 0;
-}
-.add-tile:hover { transform: none; box-shadow: none; border-color: var(--ink-3); }
+
+/* ---------- add input: a pill in the toolbar, before the tag filter ---------- */
 .add {
-  display: flex; align-items: center; justify-content: center;
-  height: 52px;
-  padding: 0 16px;
+  flex: none;
+  display: flex; align-items: center; gap: 6px;
+  height: 25px;
+  margin-bottom: 6px;
+  padding: 0 11px;
+  border: 1px dashed var(--rule);
+  border-radius: 999px;
   color: var(--ink-3);
+  cursor: text;
+  transition: border-color 0.15s ease;
 }
-.add::before { content: '+'; font-size: 18px; color: var(--ink-3); }
+.add:hover, .add:focus-within { border-color: var(--ink-3); }
+.add::before { content: '+'; font-size: 15px; line-height: 1; }
 .add input {
-  flex: 0 1 0%; width: 0; min-width: 0;
-  border: 0; outline: 0; background: transparent;
-  font: inherit; font-size: 13px; color: var(--ink);
-  padding: 6px 0;
-  opacity: 0;
-  transition: opacity 0.15s ease;
+  width: 180px; min-width: 0;
+  border: 0; outline: 0; background: transparent; padding: 0;
+  font: inherit; font-size: 12.5px; color: var(--ink);
+  transition: width 0.2s ease;
 }
-/* hover or focus expands the bare "+" into the input */
-.add-tile:hover .add::before,
-.add-tile:focus-within .add::before { margin-right: 8px; }
-.add-tile:hover .add input,
-.add-tile:focus-within .add input { flex: 1; width: auto; opacity: 1; }
+.add:focus-within input { width: 260px; }
 .add input::placeholder { color: var(--ink-3); }
 
 /* ---------- empty state ---------- */
@@ -100,8 +95,16 @@ a { color: inherit; text-decoration: none; }
   padding: 1px 5px; border: 1px solid var(--rule); border-radius: 3px;
 }
 
+/* ---------- toolbar: tag filter + sort ---------- */
+.toolbar { display: flex; align-items: flex-start; gap: 10px 12px; padding: 0 0 12px; }
+@media (max-width: 640px) {
+  .toolbar { flex-wrap: wrap; }
+  .add { flex: 1 1 100%; }
+  .add input, .add:focus-within input { flex: 1; width: auto; }
+}
+
 /* ---------- filter ---------- */
-.filter { padding: 0 0 18px; font-size: 12.5px; }
+.filter { flex: 1; min-width: 0; font-size: 12.5px; }
 .filter[hidden] { display: none; }
 .filter .item {
   display: inline-block;
@@ -117,6 +120,40 @@ a { color: inherit; text-decoration: none; }
 .filter .item.all.on { background: var(--ink); color: var(--bg); }
 .filter .item.on { font-weight: 500; }
 .filter .item .n { font-size: 10.5px; margin-left: 4px; font-weight: 400; opacity: 0.65; }
+
+/* ---------- sort ---------- */
+.sort {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  margin-bottom: 6px;
+}
+.sort select {
+  appearance: none;
+  -webkit-appearance: none;
+  font: inherit;
+  color: var(--ink-2);
+  background: var(--bg-2);
+  border: 0;
+  border-radius: 999px;
+  padding: 3px 26px 3px 11px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.sort select:hover { color: var(--ink); }
+.sort select:focus-visible { outline: 2px solid var(--ink-3); outline-offset: 1px; }
+.sort-chev {
+  position: absolute;
+  right: 10px;
+  transform: rotate(90deg);
+  color: var(--ink-3);
+  pointer-events: none;
+}
 
 /* ---------- layout ---------- */
 .layout {
@@ -139,8 +176,14 @@ a { color: inherit; text-decoration: none; }
   min-height: 100vh;
   gap: 32px;
 }
-.grid-wrap.is-empty .grid { order: 2; columns: unset; column-gap: 0; width: 320px; }
-.grid-wrap.is-empty .add-tile { width: 100%; margin-bottom: 0; }
+/* no pins: the toolbar is just the add input, centered under the logo */
+.grid-wrap.is-empty .grid,
+.grid-wrap.is-empty .filter,
+.grid-wrap.is-empty .sort { display: none; }
+.grid-wrap.is-empty .toolbar { order: 2; padding: 0; }
+.grid-wrap.is-empty .add { height: 40px; margin: 0; padding: 0 16px; }
+.grid-wrap.is-empty .add input,
+.grid-wrap.is-empty .add:focus-within input { width: 280px; font-size: 13px; }
 .grid-wrap.is-empty .empty-state { order: 1; padding: 0; min-height: 0; }
 .grid {
   columns: 4 240px;
@@ -149,6 +192,10 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 1280px) { .grid { columns: 3 220px; } }
 @media (max-width: 980px)  { .grid { columns: 2 200px; } }
 @media (max-width: 640px)  { .grid { columns: 1; } }
+/* sorted views: render.ts deals cards into one .grid-col per column so they
+   read across rows. the `columns` rules above still set the count. */
+.grid.rows { display: flex; align-items: flex-start; }
+.grid-col { flex: 1; min-width: 0; }
 
 .paste-flash {
   position: fixed;
@@ -174,8 +221,8 @@ a { color: inherit; text-decoration: none; }
   --tint-strong: var(--ink-3);
   break-inside: avoid;
   margin-bottom: 20px;
-  background: var(--tint);
-  border: 1px solid rgba(21,23,28,0.05);
+  background: var(--surface);
+  border: 1px solid rgba(21,23,28,0.07);
   border-radius: 12px;
   overflow: hidden;
   cursor: grab;
@@ -186,10 +233,12 @@ a { color: inherit; text-decoration: none; }
   position: relative;
 }
 .card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   box-shadow: 0 2px 4px rgba(21,23,28,0.05), 0 12px 28px rgba(21,23,28,0.09);
 }
 .card:active { cursor: grabbing; }
+/* sorted views lock the order, so cards are clickable but not draggable */
+.card[draggable="false"], .card[draggable="false"]:active { cursor: pointer; }
 .card:focus-visible {
   outline: 2px solid var(--tint-strong);
   outline-offset: 2px;
@@ -310,107 +359,69 @@ a { color: inherit; text-decoration: none; }
   object-fit: contain;
   margin: 26px auto;
 }
-.card .body { padding: 12px 14px 14px; }
-
-.card .path-row {
-  display: flex; align-items: baseline; justify-content: space-between;
-  gap: 8px;
-  font-family: var(--mono);
-  font-size: 12.5px;
-  color: var(--ink);
-  line-height: 1.45;
+.card .body {
+  padding: 12px 14px 13px;
+  background: var(--surface);
+  border-top: 1px solid rgba(21,23,28,0.06); /* keeps white covers from melting into the body */
 }
-.card .path { word-break: normal; overflow-wrap: anywhere; min-width: 0; }
-.card .path .o { color: var(--ink-3); }
+
+.card .head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+.card .owner { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card .age {
   flex: none;
-  color: var(--ink-2);
-  font-size: 11.5px;
   display: inline-flex; align-items: center; gap: 5px;
+  font-variant-numeric: tabular-nums;
   cursor: default;
 }
-.card .k {
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--ink-3);
-  letter-spacing: 0.02em;
-}
-.card.selected .path { font-weight: 500; }
-.card.selected .path .o { color: var(--ink); }
-
-.card .row {
-  margin-top: 8px;
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
+.card .repo {
+  margin: 1px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 .card .desc {
-  flex: 1.4;
-  min-width: 0;
-  margin: 0;
+  margin: 6px 0 0;
   font-size: 13px;
   color: var(--ink-2);
-  line-height: 1.55;
+  line-height: 1.5;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+.card .desc[hidden] { display: none; }
 
-.card .icons {
-  margin-top: 10px;
-  display: flex; gap: 14px; align-items: center;
+/* stars are the headline metric: count, then the trend that explains it */
+.card .trend {
+  margin-top: 12px;
+  display: flex; align-items: center; gap: 10px;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink);
 }
-.card .icons .it { display: inline-flex; align-items: center; gap: 5px; }
-.card .icons svg { flex: none; color: var(--ink-3); }
-.fire {
-  display: inline-block;
-  font-size: 12px;
-  line-height: 1;
-  margin-left: 2px;
-  animation: fire-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+.card .stars { flex: none; display: inline-flex; align-items: center; gap: 5px; }
+.card .stars svg { color: var(--ink-3); }
+.card .spark {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; gap: 8px;
   cursor: default;
 }
-.fire[hidden] { display: none; }
-@keyframes fire-in {
-  from { transform: scale(0.3); opacity: 0; }
-  to   { transform: scale(1); opacity: 1; }
-}
-
 .card .spark[hidden] { display: none; }
-.card .spark {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 4px;
-}
-.card .spark > svg { width: 100%; height: 22px; display: block; }
-.card .spark { cursor: default; }
-.card .spark-meta {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px;
-  white-space: nowrap;
-}
-.card .spark-meta .k { flex: none; }
-.card .spark-k {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-.card .spark-k svg { color: var(--ink-3); }
-.card .spark .growth {
-  font-family: var(--mono);
+.card .spark > svg { flex: 1; min-width: 24px; height: 16px; display: block; color: var(--ink-2); }
+.card .spark > svg.flat { color: var(--ink-3); }
+.card .growth {
+  flex: none;
   font-size: 11px;
   font-weight: 500;
   color: var(--ok);
-  text-align: right;
 }
-.card .spark .growth::before {
+.card .growth::before {
   content: '';
   display: inline-block;
   width: 0; height: 0;
@@ -420,23 +431,44 @@ a { color: inherit; text-decoration: none; }
   margin-right: 3px;
   vertical-align: 1px;
 }
-.card .spark .growth.neg::before { border-bottom: 0; border-top: 4px solid currentColor; }
-.card .spark .growth.flat { color: var(--ink-3); font-weight: 400; }
-.card .spark .growth.flat::before { display: none; }
+.card .growth.neg { color: var(--bad); }
+.card .growth.neg::before { border-bottom: 0; border-top: 4px solid currentColor; }
+.card .growth.flat { color: var(--ink-3); font-weight: 400; }
+.card .growth.flat::before { display: none; }
 
-.card .rel-line {
-  margin-top: 8px;
+.fire {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1;
+  animation: fire-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  cursor: default;
+}
+.fire[hidden] { display: none; }
+@keyframes fire-in {
+  from { transform: scale(0.3); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+/* secondary facts share one quiet line; the release tag gives way first */
+.card .meta {
+  margin-top: 6px;
+  display: flex; align-items: center; gap: 12px;
+  min-width: 0;
   font-family: var(--mono);
   font-size: 11px;
   color: var(--ink-2);
-  display: flex; align-items: center; gap: 6px;
+}
+.card .meta .it { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.card .meta svg { flex: none; color: var(--ink-3); }
+.card .rel {
+  display: inline-flex; align-items: center; gap: 4px;
   min-width: 0;
+  margin-left: auto;
   cursor: default;
 }
-.card .rel-line[hidden] { display: none; }
-.card .rel-line .rel-ic { flex: none; color: var(--ink-3); }
-.card .rel-line .rel-tag { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.card .rel-line .rel-when { color: var(--ink-3); flex: none; }
+.card .rel[hidden] { display: none; }
+.card .rel-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card .rel-when { flex: none; color: var(--ink-3); }
 .card .rel-new {
   flex: none;
   display: inline-flex;
@@ -513,54 +545,30 @@ a { color: inherit; text-decoration: none; }
   z-index: 6;
 }
 .card .tip.tip-r::after { left: auto; right: 0; }
-/* the release line spans the card, so let its tooltip wrap inside that width */
-.card .rel-line.tip::after { right: 0; width: auto; max-width: none; }
 /* the fire badge sits mid-card; center its tooltip so neither edge clips */
 .card .fire.tip::after { left: 50%; transform: translateX(-50%); max-width: 150px; }
 .card .tip:hover::after { opacity: 1; transition-delay: 0.25s; }
 .card .tip:not([data-tip])::after,
 .card .tip[data-tip='']::after { display: none; }
 
-.card .tags-row {
-  margin-top: 12px;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 18px;
-}
 .card .tags {
+  margin-top: 12px;
   display: flex; flex-wrap: wrap; gap: 4px;
-  flex: 1;
-  min-width: 0;
 }
-.card .tags:empty::before {
-  content: 'no tags';
-  color: var(--ink-3);
-  font-size: 11px;
-  font-style: italic;
-}
-.card .edit-btn {
-  flex: none;
-  color: var(--ink-3);
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 4px;
-  margin: -2px -4px -2px 0;
-  transition: color 0.12s ease;
-}
-.card .edit-btn:hover { color: var(--ink); }
+.card .tags[hidden] { display: none; }
 .card .tag-input {
-  flex: 1;
-  min-width: 0;
+  display: block;
+  width: 100%;
+  margin-top: 12px;
   font: inherit;
   font-family: var(--mono);
   font-size: 11.5px;
   color: var(--ink);
   background: var(--bg-2);
   border: 0;
+  border-radius: 6px;
   outline: 0;
-  padding: 3px 7px;
+  padding: 4px 8px;
 }
 .card .tag-input::placeholder { color: var(--ink-3); }
 .chip {
@@ -571,9 +579,9 @@ a { color: inherit; text-decoration: none; }
   padding: 2px 8px;
   border-radius: 999px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+  transition: filter 0.15s ease;
 }
-.chip:hover { background: var(--tint-strong, #dde0e6); color: var(--ink); transform: translateY(-1px); }
+.chip:hover { filter: brightness(0.95) saturate(1.2); }
 
 .dot {
   display: inline-block;

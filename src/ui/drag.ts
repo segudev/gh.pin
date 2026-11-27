@@ -38,7 +38,7 @@ export function initDrag(): void {
 
   grid.addEventListener('dragstart', (e) => {
     const card = (e.target as HTMLElement).closest('.card') as HTMLElement | null;
-    if (!card?.dataset.id) return;
+    if (!card?.dataset.id || !card.draggable) return;
     draggingId = card.dataset.id;
     e.dataTransfer?.setData('text/plain', draggingId);
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';

@@ -62,6 +62,7 @@ export async function refreshPin(pin: Pin, opts: { force?: boolean } = {}): Prom
       description: info.description ?? undefined,
       homepage: info.homepage ?? undefined,
       avatarUrl: info.owner.avatar_url,
+      createdAt: new Date(info.created_at).getTime(),
     });
     if (releases.length) {
       await db.releases.bulkPut(

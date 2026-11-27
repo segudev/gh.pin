@@ -1,8 +1,10 @@
 import type { Pin } from './db';
+import type { SortKey } from './lib/sort';
 
 export interface AppState {
   pins: Pin[];
   filterTag: string | null;
+  sortBy: SortKey;
   selectedId: string | null;
   sbView: 'readme' | 'detail';
   rateRemaining: number | null;
@@ -13,6 +15,7 @@ export interface AppState {
 let state: AppState = {
   pins: [],
   filterTag: null,
+  sortBy: 'manual',
   selectedId: null,
   sbView: 'readme',
   rateRemaining: null,

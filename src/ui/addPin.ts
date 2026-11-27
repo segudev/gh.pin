@@ -70,8 +70,8 @@ export function initAddPin(): void {
   const input = document.getElementById('addInput') as HTMLInputElement | null;
   if (!form || !input) return;
 
-  // the tile is a bare "+" until it has focus; clicking anywhere on it expands it
-  document.getElementById('addTile')?.addEventListener('click', () => input.focus());
+  // clicking anywhere on the pill, the "+" included, focuses the input
+  form.addEventListener('click', () => input.focus());
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
