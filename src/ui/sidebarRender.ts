@@ -36,6 +36,12 @@ function fillDetail(wrap: HTMLElement, ctx: SidebarContext): void {
   const snaps = [...ctx.snapshots].sort((a, b) => a.takenAt - b.takenAt);
   const latest = snaps[snaps.length - 1];
 
+  // the readme names itself; the stats view needs its own anchor
+  const owner = wrap.querySelector<HTMLElement>('[data-detail-owner]');
+  const repo = wrap.querySelector<HTMLElement>('[data-detail-repo]');
+  if (owner) owner.textContent = ctx.pin.owner;
+  if (repo) repo.textContent = ctx.pin.repo;
+
   // star history
   const svg = wrap.querySelector<SVGElement>('[data-bigspark]');
   const note = wrap.querySelector<HTMLElement>('[data-history-note]');

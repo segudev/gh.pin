@@ -131,6 +131,17 @@ function flash(msg: string, bad = false): void {
 // fix instead of a stalled grid. Returns true when a new token was saved (the
 // caller can then retry). Guarded so parallel failures open only one dialog.
 let tokenPromptOpen = false;
+const SKIP_KEY = 'ghpin.tokenPromptSkipped';
+
+// sessionStorage can throw (privacy modes); treat that as "not set"
+function sessionFlag(key: string, set?: true): boolean {
+  try {
+    if (set) sessionStorage.setItem(key, '1');
+    return sessionStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
 export async function maybePromptForToken(err: unknown): Promise<boolean> {
   if (!(err instanceof RateLimitError)) return false;
   // already authenticated; a token cannot raise the limit further, just inform
@@ -139,11 +150,18 @@ export async function maybePromptForToken(err: unknown): Promise<boolean> {
     return false;
   }
   if (tokenPromptOpen) return false;
+  // a skip holds for the tab session: reloads while still limited shouldn't
+  // re-ask (principle: no nagging). settings stays one click away.
+  if (sessionFlag(SKIP_KEY)) {
+    flash('rate limited - add a token in settings', true);
+    return false;
+  }
   tokenPromptOpen = true;
   try {
     if (await getSetting<string>('githubToken')) return false;
     const entered = await promptForToken(PROMPT_RATELIMIT);
     if (!entered) {
+      sessionFlag(SKIP_KEY, true);
       flash('rate limited - add a token in settings', true);
       return false;
     }

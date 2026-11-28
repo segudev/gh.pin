@@ -90,7 +90,7 @@
     <div class="empty-state" id="emptyState" hidden>
       <img class="logo" src="/logo.png" alt="gh.pin logo" width="240" height="263">
       <div class="brand">gh.pin</div>
-      <p>paste a github url anywhere (<kbd>cmd</kbd>+<kbd>v</kbd>) and it lands as a tile</p>
+      <p>paste a github url anywhere (<kbd>cmd</kbd>+<kbd>v</kbd>) and it lands on your wall</p>
     </div>
     <footer class="footer" id="footer"></footer>
   </main>
@@ -157,6 +157,7 @@
 <template id="t-sidebar-default">
   <div class="prose readme-prose" data-readme></div>
   <div class="detail" data-detail>
+    <h1 class="detail-title"><span data-detail-owner></span>/<b data-detail-repo></b></h1>
     <div class="section">
       <h2>star history</h2>
       <svg class="bigspark" viewBox="0 0 300 56" preserveAspectRatio="none" data-bigspark></svg>

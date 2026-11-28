@@ -494,7 +494,10 @@ function renderFooter(state: AppState): void {
   const footer = document.getElementById('footer')!;
   const parts: string[] = [];
   parts.push(`${state.pins.length} pins`);
-  if (state.pins.length > 0 && state.sortBy === 'manual') parts.push('drag to rearrange');
+  // native drag and drop is mouse-only; touch users would read a false promise
+  if (state.pins.length > 0 && state.sortBy === 'manual' && matchMedia('(pointer: fine)').matches) {
+    parts.push('drag to rearrange');
+  }
   if (state.rateRemaining !== null && state.rateLimit !== null) {
     parts.push(`api ${state.rateRemaining}/${state.rateLimit}`);
   }
