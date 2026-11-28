@@ -126,11 +126,6 @@ a { color: inherit; text-decoration: none; }
 
 /* ---------- toolbar: tag filter + sort ---------- */
 .toolbar { display: flex; align-items: flex-start; gap: 10px 12px; padding: 0 0 12px; }
-@media (max-width: 640px) {
-  .toolbar { flex-wrap: wrap; }
-  .add { flex: 1 1 100%; }
-  .add input, .add:focus-within input { flex: 1; width: auto; }
-}
 
 /* ---------- filter ---------- */
 .filter { flex: 1; min-width: 0; font-size: var(--text-sm); }
@@ -183,6 +178,33 @@ a { color: inherit; text-decoration: none; }
   pointer-events: none;
 }
 
+/* phone: add + sort share the first row, tags scroll sideways on the second,
+   so the wall starts above the fold instead of under three rows of pills */
+@media (max-width: 640px) {
+  .toolbar { flex-wrap: wrap; align-items: center; }
+  .add { flex: 1 1 0; min-width: 0; margin-bottom: 0; }
+  .add input, .add:focus-within input { flex: 1; width: auto; }
+  .sort { order: 2; margin-bottom: 0; }
+  .sort .k {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .filter {
+    order: 3; flex: 1 1 100%;
+    white-space: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    margin: 0 -16px; padding: 2px 16px 0;
+  }
+  .filter::-webkit-scrollbar { display: none; }
+}
+/* phone on its side: one toolbar row, tags scroll in place */
+@media (max-height: 500px) and (pointer: coarse) {
+  .filter { white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .filter::-webkit-scrollbar { display: none; }
+}
+
 /* ---------- layout ---------- */
 .layout {
   display: grid;
@@ -195,7 +217,8 @@ a { color: inherit; text-decoration: none; }
 .layout.collapsed { grid-template-columns: 1fr var(--sb-min); }
 
 /* ---------- grid ---------- */
-.grid-wrap { padding: 28px; min-width: 0; }
+/* bottom padding clears the fixed footer pill at the end of the scroll */
+.grid-wrap { padding: 28px 28px 64px; min-width: 0; }
 .grid-wrap.is-empty {
   display: flex;
   flex-direction: column;
@@ -213,13 +236,13 @@ a { color: inherit; text-decoration: none; }
 .grid-wrap.is-empty .add input,
 .grid-wrap.is-empty .add:focus-within input { width: 280px; font-size: var(--text-md); }
 .grid-wrap.is-empty .empty-state { order: 1; padding: 0; min-height: 0; }
+/* count follows the grid's own width (min 220px per column, max 4), not the
+   viewport: the sidebar takes up to half the screen and viewport breakpoints
+   can't see it */
 .grid {
-  columns: 4 240px;
+  columns: 4 220px;
   column-gap: 20px;
 }
-@media (max-width: 1280px) { .grid { columns: 3 220px; } }
-@media (max-width: 980px)  { .grid { columns: 2 200px; } }
-@media (max-width: 640px)  { .grid { columns: 1; } }
 /* sorted views: render.ts deals cards into one .grid-col per column so they
    read across rows. the `columns` rules above still set the count. */
 .grid.rows { display: flex; align-items: flex-start; }
@@ -227,7 +250,7 @@ a { color: inherit; text-decoration: none; }
 
 .paste-flash {
   position: fixed;
-  left: 50%; top: 16px;
+  left: 50%; top: max(16px, env(safe-area-inset-top));
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100vw - 32px);
@@ -646,7 +669,7 @@ a { color: inherit; text-decoration: none; }
 .layout.collapsed .sb-content { display: none; }
 .layout.collapsed .sidebar { border-left-color: transparent; }
 
-.sb-content { flex: 1; overflow-y: auto; padding: 28px 32px 64px; }
+.sb-content { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 28px 32px 64px; }
 /* fade the panel in when it expands; transform/opacity stay on the compositor
    so the reveal is smooth even with a full grid behind it */
 .layout:not(.collapsed) .sb-content { animation: sb-reveal 0.2s ease both; }
@@ -748,8 +771,10 @@ a { color: inherit; text-decoration: none; }
 .prose img { max-width: 100%; height: auto; }
 
 /* ---------- mobile ---------- */
-@media (max-width: 800px) {
-  .grid-wrap { padding: 16px; }
+@media (max-width: 800px), (max-height: 500px) and (pointer: coarse) {
+  .grid-wrap {
+    padding: 16px max(16px, env(safe-area-inset-right)) calc(64px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
   /* .collapsed would otherwise keep a 32px rail for a sidebar that overlays here */
   .layout, .layout.collapsed { grid-template-columns: 1fr; }
   .sidebar {
@@ -764,7 +789,9 @@ a { color: inherit; text-decoration: none; }
   .layout.sb-open .sidebar { transform: none; }
   .sb-hint { display: none; }
   .sb-close { display: grid; }
-  .sb-content { padding: 24px 20px 64px; }
+  .sb-content {
+    padding: 24px max(20px, env(safe-area-inset-right)) calc(64px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  }
 }
 
 /* ---------- footer ---------- */
@@ -785,9 +812,12 @@ a { color: inherit; text-decoration: none; }
 .footer .logo { width: 14px; height: 14px; vertical-align: -3px; margin-right: 5px; }
 .footer button { font-size: var(--text-sm); color: var(--ink-3); transition: color 0.12s ease; }
 .footer button:hover { color: var(--ink); }
-@media (max-width: 800px) {
+@media (max-width: 800px), (max-height: 500px) and (pointer: coarse) {
   /* sidebar is an overlay here, so the footer hugs the viewport edge */
-  .footer, .layout.collapsed .footer { right: 16px; bottom: 10px; }
+  .footer, .layout.collapsed .footer {
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
 }
 
 /* ---------- dialogs (native <dialog>, see openModal) ---------- */
@@ -841,4 +871,34 @@ a { color: inherit; text-decoration: none; }
   .chip { padding: 4px 10px; }
   .footer button { padding: 6px 2px; margin: -6px 0; }
   .dialog .row-actions button { padding: 10px 4px; }
+  .add { height: 36px; }
+  .card-actions button { width: 34px; height: 34px; }
+  .cover-nav { width: 32px; height: 32px; }
+  /* iOS zooms the page into any focused field under 16px */
+  .add input, .card .tag-input, .sort select, .dialog input { font-size: 16px; }
+}
+
+/* no hover on touch screens: the card toolbar and cover arrows are the only
+   way to unpin, refresh, retag or flip covers, so keep them on screen */
+@media (hover: none) {
+  /* the floating bar would sit on the cover all the time; on touch it
+     becomes a quiet icon row closing the card instead */
+  .card { display: flex; flex-direction: column; }
+  .card-actions {
+    order: 1;
+    position: static;
+    justify-content: flex-end;
+    gap: 0;
+    padding: 0 6px 6px;
+    margin-top: -4px;
+    background: none;
+    box-shadow: none;
+    border-radius: 0;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .card-actions button { color: var(--ink-3); }
+  .card-actions button::after, .card .tip::after { display: none; }
+  /* cover flipping is decoration, not worth arrows over the artwork */
+  .cover-nav { display: none; }
 }
