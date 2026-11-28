@@ -139,6 +139,9 @@ function fillReadme(prose: HTMLElement, pin: Pin): void {
       prose.innerHTML = renderMarkdown(md);
     })
     .catch((err) => {
-      prose.innerHTML = `<p style="color:var(--bad)">${(err as Error).message}</p>`;
+      const p = document.createElement('p');
+      p.style.color = 'var(--bad)';
+      p.textContent = (err as Error).message;
+      prose.replaceChildren(p);
     });
 }
