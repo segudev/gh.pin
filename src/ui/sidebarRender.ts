@@ -118,7 +118,7 @@ function buildBigSpark(snaps: Snapshot[]): string {
   const pts = values
     .map((v, i) => `${(i * step).toFixed(1)},${(pad2 + (1 - (v - min) / span) * (H - pad2 * 2)).toFixed(1)}`)
     .join(' ');
-  return `<polyline points="${pts}" stroke="#15171c" stroke-width="1.2" fill="none"/>`;
+  return `<polyline points="${pts}" stroke="currentColor" stroke-width="1.2" fill="none"/>`;
 }
 
 function kv(k: string, v: string): string {

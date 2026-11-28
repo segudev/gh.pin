@@ -40,6 +40,6 @@ function flatLine(width: number, height: number): string {
   return `0,${y} ${width},${y}`;
 }
 
-export function sparkSvg(width = 200, height = 22, points = '', stroke = '#15171c'): string {
+export function sparkSvg(width = 200, height = 22, points = '', stroke = 'currentColor'): string {
   return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"><polyline points="${points}" stroke="${stroke}" stroke-width="1" fill="none"/></svg>`;
 }

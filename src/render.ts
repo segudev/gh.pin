@@ -88,8 +88,8 @@ function tagHue(tag: string): number {
 function tagStyle(tag: string, on = false): string {
   const h = tagHue(tag);
   return on
-    ? `background:hsl(${h} 50% 72%);color:hsl(${h} 60% 16%)`
-    : `background:hsl(${h} 60% 88%);color:hsl(${h} 45% 28%)`;
+    ? `background:oklch(83% 0.09 ${h});color:oklch(26% 0.08 ${h})`
+    : `background:oklch(92.5% 0.045 ${h});color:oklch(38% 0.09 ${h})`;
 }
 
 let hasRenderedGrid = false;
@@ -427,9 +427,10 @@ function applyTint(card: HTMLElement, id: string): void {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const hue = h % 360;
-  card.style.setProperty('--tint', `hsl(${hue} 50% 96.5%)`);
-  card.style.setProperty('--tint-2', `hsl(${hue} 45% 93%)`);
-  card.style.setProperty('--tint-strong', `hsl(${hue} 50% 80%)`);
+  card.style.setProperty('--tint', `oklch(97.5% 0.015 ${hue})`);
+  card.style.setProperty('--tint-2', `oklch(94.5% 0.03 ${hue})`);
+  // selection ring and focus outline: >= 3:1 against white for every hue
+  card.style.setProperty('--tint-strong', `oklch(60% 0.13 ${hue})`);
 }
 
 function setHero(card: HTMLElement, pin: Pin): void {
