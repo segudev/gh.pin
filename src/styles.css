@@ -309,7 +309,8 @@ a { color: inherit; text-decoration: none; }
 }
 .cover-nav.prev { left: 8px; }
 .cover-nav.next { right: 8px; }
-.card .hero:hover .cover-nav { opacity: 1; pointer-events: auto; }
+.card .hero:hover .cover-nav,
+.cover-nav:focus-visible { opacity: 1; pointer-events: auto; }
 .cover-nav:hover { color: var(--ink); }
 
 .card-actions {
@@ -764,15 +765,15 @@ a { color: inherit; text-decoration: none; }
   .footer, .layout.collapsed .footer { right: 16px; bottom: 10px; }
 }
 
-/* ---------- settings dialog ---------- */
-.dialog-bg {
-  position: fixed; inset: 0;
-  background: var(--scrim);
-  display: none;
-  align-items: center; justify-content: center;
-  z-index: 100;
+/* ---------- dialogs (native <dialog>, see openModal) ---------- */
+.dialog-shell {
+  padding: 0; border: 0;
+  background: none;
+  color: var(--ink);
+  overflow: visible;
 }
-.dialog-bg.on { display: flex; }
+/* fallback: older engines don't inherit custom properties into ::backdrop */
+.dialog-shell::backdrop { background: var(--scrim, oklch(21% 0.014 295 / 0.4)); }
 .dialog {
   background: var(--bg);
   border: 1px solid var(--rule);

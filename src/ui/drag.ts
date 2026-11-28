@@ -117,14 +117,24 @@ export function initDrag(): void {
   grid.addEventListener('drop', async (e) => {
     if (!draggingId) return;
     e.preventDefault();
-    const order = [...grid.querySelectorAll<HTMLElement>('.card[data-id]')].map(
-      (el) => el.dataset.id!,
-    );
-    await db.transaction('rw', db.pins, async () => {
-      for (let i = 0; i < order.length; i++) {
-        await db.pins.update(order[i], { order: i + 1 });
-      }
-    });
-    setState({ pins: await listPins(), tick: getState().tick + 1 });
+    await saveVisibleOrder(grid);
   });
+}
+
+// persist the grid's DOM order as the custom order. with a tag filter on,
+// only some pins are in the grid: they keep the slots they already held in
+// the full list, reshuffled among themselves, so hidden pins don't move.
+export async function saveVisibleOrder(grid: HTMLElement): Promise<void> {
+  const visible = [...grid.querySelectorAll<HTMLElement>('.card[data-id]')].map(
+    (el) => el.dataset.id!,
+  );
+  const shown = new Set(visible);
+  let next = 0;
+  const order = getState().pins.map((p) => (shown.has(p.id) ? visible[next++] : p.id));
+  await db.transaction('rw', db.pins, async () => {
+    for (let i = 0; i < order.length; i++) {
+      await db.pins.update(order[i], { order: i + 1 });
+    }
+  });
+  setState({ pins: await listPins(), tick: getState().tick + 1 });
 }

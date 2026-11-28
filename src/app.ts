@@ -5,7 +5,8 @@ import { initAddPin, initGlobalPaste, openSettingsDialog, maybePromptForToken } 
 import { initFilter } from './ui/filter';
 import { initSort } from './ui/sort';
 import { initDrawer, selectPin, collapseSidebar } from './ui/drawer';
-import { initDrag } from './ui/drag';
+import { initDrag, saveVisibleOrder } from './ui/drag';
+import { withFlip } from './lib/flip';
 import { onRateChange, RateLimitError } from './github';
 import { refreshPin, loadOrFetchReadme } from './snapshots';
 
@@ -64,7 +65,7 @@ function initKeyboard(): void {
         target.tagName === 'INPUT' ||
         target.tagName === 'TEXTAREA' ||
         target.tagName === 'SELECT');
-    if (editing || document.querySelector('.dialog-bg')) return;
+    if (editing || document.querySelector('dialog[open]')) return;
 
     if (e.key === 'Escape') {
       collapseSidebar();
@@ -77,7 +78,8 @@ function initKeyboard(): void {
     }
     if (e.key.startsWith('Arrow')) {
       e.preventDefault();
-      moveSelection(e.key);
+      if (e.altKey) void moveSelectedPin(e.key);
+      else moveSelection(e.key);
       return;
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -105,8 +107,6 @@ function gridCards(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('.grid .card[data-id]')];
 }
 
-// geometric navigation: nearest card in the pressed direction, so it
-// follows the visual masonry layout rather than DOM order
 function moveSelection(key: string): void {
   const cards = gridCards();
   if (cards.length === 0) return;
@@ -115,6 +115,52 @@ function moveSelection(key: string): void {
     focusCard(cards[0]);
     return;
   }
+  const best = nearestCard(cards, current, key);
+  if (best) focusCard(best);
+}
+
+// keyboard equivalent of drag-to-rearrange (WCAG 2.5.7): Alt+Arrow swaps the
+// selected pin with its neighbour in that direction, then saves the order
+let reordering = false;
+async function moveSelectedPin(key: string): Promise<void> {
+  const state = getState();
+  const cards = gridCards();
+  const current = cards.find((c) => c.dataset.id === state.selectedId);
+  if (!current || reordering) return;
+  if (state.sortBy !== 'manual') {
+    announce('switch to custom order to rearrange pins');
+    return;
+  }
+  const other = nearestCard(cards, current, key);
+  if (!other) return;
+  reordering = true;
+  try {
+    const grid = document.getElementById('grid')!;
+    withFlip(grid, () => {
+      const mark = document.createComment('');
+      current.replaceWith(mark);
+      other.replaceWith(current);
+      mark.replaceWith(other);
+    });
+    current.focus({ preventScroll: true });
+    current.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    await saveVisibleOrder(grid);
+    const pos = gridCards().indexOf(current) + 1;
+    const pin = state.pins.find((p) => p.id === current.dataset.id);
+    if (pin) announce(`${pin.owner}/${pin.repo} moved to position ${pos} of ${cards.length}`);
+  } finally {
+    reordering = false;
+  }
+}
+
+function announce(msg: string): void {
+  const el = document.getElementById('announce');
+  if (el) el.textContent = msg;
+}
+
+// geometric navigation: nearest card in the pressed direction, so it
+// follows the visual masonry layout rather than DOM order
+function nearestCard(cards: HTMLElement[], current: HTMLElement, key: string): HTMLElement | null {
   const cr = current.getBoundingClientRect();
   const cx = cr.left + cr.width / 2;
   const cy = cr.top + cr.height / 2;
@@ -150,7 +196,7 @@ function moveSelection(key: string): void {
       best = el;
     }
   }
-  if (best) focusCard(best);
+  return best;
 }
 
 function focusCard(card: HTMLElement): void {

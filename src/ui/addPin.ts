@@ -155,66 +155,84 @@ export async function maybePromptForToken(err: unknown): Promise<boolean> {
   }
 }
 
+// native modal: the browser supplies the focus trap, Escape, the inert
+// background and the backdrop. focus returns to whatever opened it.
+function openModal(label: string, html: string): HTMLDialogElement {
+  const opener = document.activeElement as HTMLElement | null;
+  const dlg = document.createElement('dialog');
+  dlg.className = 'dialog-shell';
+  dlg.setAttribute('aria-label', label);
+  dlg.innerHTML = `<div class="dialog">${html}</div>`;
+  document.body.append(dlg);
+  dlg.addEventListener('close', () => {
+    dlg.remove();
+    // the footer re-renders on state changes, so its settings button may be
+    // a fresh node by now; fall back to the current one
+    const target = opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-settings]');
+    target?.focus();
+  });
+  // the shell has no padding, so a click landing on it is a backdrop click
+  dlg.addEventListener('click', (e) => {
+    if (e.target === dlg) dlg.close();
+  });
+  dlg.showModal();
+  return dlg;
+}
+
 function promptForToken(message: string): Promise<string | null> {
   return new Promise((resolve) => {
-    const bg = document.createElement('div');
-    bg.className = 'dialog-bg on';
-    bg.innerHTML = `
-      <div class="dialog">
+    const dlg = openModal(
+      'github token',
+      `
         <h2>github token</h2>
         <p>${message}</p>
-        <input type="password" id="patInput" placeholder="ghp_...">
+        <input type="password" id="patInput" aria-label="github personal access token" placeholder="ghp_..." autocomplete="off">
         <div class="row-actions">
-          <button class="muted" data-cancel>skip</button>
-          <button data-save>save</button>
+          <button type="button" class="muted" data-cancel>skip</button>
+          <button type="button" data-save>save</button>
         </div>
-      </div>
-    `;
-    document.body.appendChild(bg);
-    const inp = bg.querySelector<HTMLInputElement>('#patInput')!;
+      `,
+    );
+    const inp = dlg.querySelector<HTMLInputElement>('#patInput')!;
     inp.focus();
-    const close = (val: string | null) => {
-      bg.remove();
-      resolve(val);
-    };
-    bg.querySelector('[data-cancel]')!.addEventListener('click', () => close(null));
-    bg.querySelector('[data-save]')!.addEventListener('click', () => close(inp.value.trim() || null));
+    // Escape and backdrop clicks close with an empty returnValue = skip
+    dlg.addEventListener('close', () => resolve(dlg.returnValue || null));
+    const save = () => dlg.close(inp.value.trim());
+    dlg.querySelector('[data-cancel]')!.addEventListener('click', () => dlg.close(''));
+    dlg.querySelector('[data-save]')!.addEventListener('click', save);
     inp.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') close(inp.value.trim() || null);
-      if (e.key === 'Escape') close(null);
+      if (e.key === 'Enter') save();
     });
   });
 }
 
 export async function openSettingsDialog(): Promise<void> {
   const current = (await getSetting<string>('githubToken')) ?? '';
-  const bg = document.createElement('div');
-  bg.className = 'dialog-bg on';
-  bg.innerHTML = `
-    <div class="dialog">
+  const dlg = openModal(
+    'settings',
+    `
       <h2>settings</h2>
       <p>GitHub personal access token (optional below 11 pins, recommended above). Stored locally in IndexedDB.</p>
-      <input type="password" id="patInput" placeholder="ghp_..." value="${escapeHtml(current)}">
+      <input type="password" id="patInput" aria-label="github personal access token" placeholder="ghp_..." autocomplete="off" value="${escapeHtml(current)}">
       <h2>backup</h2>
       <p>Pins, tags and history live only in this browser. Export a JSON file to back up or move to another machine.</p>
       <div class="row-actions backup-row">
-        <button data-export>export json</button>
-        <button data-import>import json</button>
+        <button type="button" data-export>export json</button>
+        <button type="button" data-import>import json</button>
         <input type="file" accept="application/json,.json" data-import-file hidden>
       </div>
       <div class="row-actions">
-        <button class="muted" data-cancel>cancel</button>
-        <button data-clear>clear</button>
-        <button data-save>save</button>
+        <button type="button" class="muted" data-cancel>cancel</button>
+        <button type="button" data-clear>clear</button>
+        <button type="button" data-save>save</button>
       </div>
-    </div>
-  `;
-  document.body.appendChild(bg);
-  const inp = bg.querySelector<HTMLInputElement>('#patInput')!;
+    `,
+  );
+  const inp = dlg.querySelector<HTMLInputElement>('#patInput')!;
   inp.focus();
-  const close = () => bg.remove();
+  const close = () => dlg.close();
 
-  bg.querySelector('[data-export]')!.addEventListener('click', async () => {
+  dlg.querySelector('[data-export]')!.addEventListener('click', async () => {
     const [pins, snapshots, releases] = await Promise.all([
       db.pins.toArray(),
       db.snapshots.toArray(),
@@ -231,8 +249,8 @@ export async function openSettingsDialog(): Promise<void> {
     URL.revokeObjectURL(a.href);
   });
 
-  const fileInput = bg.querySelector<HTMLInputElement>('[data-import-file]')!;
-  bg.querySelector('[data-import]')!.addEventListener('click', () => fileInput.click());
+  const fileInput = dlg.querySelector<HTMLInputElement>('[data-import-file]')!;
+  dlg.querySelector('[data-import]')!.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     if (!file) return;
@@ -250,17 +268,14 @@ export async function openSettingsDialog(): Promise<void> {
       alert(`import failed: ${(err as Error).message}`);
     }
   });
-  bg.querySelector('[data-cancel]')!.addEventListener('click', close);
-  bg.querySelector('[data-clear]')!.addEventListener('click', async () => {
+  dlg.querySelector('[data-cancel]')!.addEventListener('click', close);
+  dlg.querySelector('[data-clear]')!.addEventListener('click', async () => {
     await setSetting('githubToken', '');
     close();
   });
-  bg.querySelector('[data-save]')!.addEventListener('click', async () => {
+  dlg.querySelector('[data-save]')!.addEventListener('click', async () => {
     await setSetting('githubToken', inp.value.trim());
     close();
-  });
-  bg.addEventListener('click', (e) => {
-    if (e.target === bg) close();
   });
 }
 

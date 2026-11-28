@@ -67,16 +67,22 @@ function renderFilter(state: AppState): void {
   filter.hidden = counts.size === 0;
   const items: string[] = [];
   items.push(
-    `<span class="item all ${state.filterTag === null ? 'on' : ''}" data-tag="">all <span class="n">${state.pins.length}</span></span>`,
+    `<button type="button" class="item all ${state.filterTag === null ? 'on' : ''}" data-tag="" aria-pressed="${state.filterTag === null}">all <span class="n">${state.pins.length}</span></button>`,
   );
   for (const [tag, n] of [...counts.entries()].sort((a, b) => b[1] - a[1])) {
     const on = state.filterTag === tag;
     items.push(
-      `<span class="item ${on ? 'on' : ''}" data-tag="${escapeAttr(tag)}" style="${tagStyle(tag, on)}">${escapeText(tag)} <span class="n">${n}</span></span>`,
+      `<button type="button" class="item ${on ? 'on' : ''}" data-tag="${escapeAttr(tag)}" aria-pressed="${on}" style="${tagStyle(tag, on)}">${escapeText(tag)} <span class="n">${n}</span></button>`,
     );
   }
+  // rebuilding drops the pressed pill's focus; hand it to its replacement
+  const active = document.activeElement as HTMLElement | null;
+  const focusedTag = active && filter.contains(active) ? active.dataset.tag : undefined;
   filter.innerHTML = items.join('');
   // re-bind happens via delegated click on the container, set up in initFilter
+  if (focusedTag !== undefined) {
+    filter.querySelector<HTMLElement>(`[data-tag="${CSS.escape(focusedTag)}"]`)?.focus();
+  }
 }
 
 function tagHue(tag: string): number {
@@ -98,6 +104,10 @@ function renderGrid(state: AppState, visible: Pin[]): void {
   const grid = document.getElementById('grid')!;
   if (!hasRenderedGrid) watchGridWidth(grid);
   const rows = state.sortBy !== 'manual' && visible.length > 0;
+  // re-parenting a card (or rebuilding its chips) blurs it; keep keyboard
+  // users on the same pin instead of dropping them back to <body>
+  const active = document.activeElement as HTMLElement | null;
+  const focusedCard = active && grid.contains(active) ? active.closest<HTMLElement>('.card') : null;
 
   // cards must be re-parented inside the mutate callback: moving an attached
   // card detaches it, so doing it earlier would leave withFlip nothing to
@@ -121,6 +131,9 @@ function renderGrid(state: AppState, visible: Pin[]): void {
     { animateNew: hasRenderedGrid },
   );
   hasRenderedGrid = true;
+  if (focusedCard?.isConnected && !grid.contains(document.activeElement)) {
+    focusedCard.focus({ preventScroll: true });
+  }
 
   const ids = new Set(state.pins.map((p) => p.id));
   for (const id of [...cardEls.keys()]) {
@@ -177,8 +190,10 @@ function createCard(id: string): HTMLElement {
   const node = tpl.content.cloneNode(true) as DocumentFragment;
   const card = node.querySelector<HTMLElement>('.card')!;
   card.dataset.id = id;
+  // a focusable article, not role=button: it contains real buttons, and
+  // nested interactive roles are dropped by screen readers
   card.tabIndex = 0;
-  card.setAttribute('role', 'button');
+  card.setAttribute('aria-describedby', 'cardKeys');
 
   card.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
@@ -412,13 +427,14 @@ function fillCard(card: HTMLElement, pin: Pin, snaps: Snapshot[]): void {
     tags.replaceChildren();
     tags.hidden = pin.tags.length === 0;
     for (const tag of pin.tags) {
-      const span = document.createElement('span');
-      span.className = 'chip';
-      span.dataset.tag = tag;
-      span.title = `show only ${tag}`;
-      span.textContent = tag;
-      span.style.cssText = tagStyle(tag);
-      tags.append(span);
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.dataset.tag = tag;
+      chip.title = `show only ${tag}`;
+      chip.textContent = tag;
+      chip.style.cssText = tagStyle(tag);
+      tags.append(chip);
     }
   }
 }
