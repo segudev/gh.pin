@@ -37,6 +37,8 @@ export async function initViewToggle(): Promise<void> {
     if (!view || view === getState().view) return;
     setState({ view });
     syncToggle();
+    // the map is shorter than a long wall: start from the top so it is in view
+    window.scrollTo(0, 0);
     void setSetting('view', view);
   });
 }
@@ -55,7 +57,7 @@ export async function renderMap(pins: Pin[]): Promise<void> {
         db.releases.where('repoId').equals(pin.id).toArray(),
         db.signals.get(pin.id),
       ]);
-      const pos = positions({ snaps, releases, signals });
+      const pos = positions({ snaps, releases, signals, createdAt: pin.createdAt });
       return {
         pin,
         ...pos,
@@ -290,6 +292,12 @@ function meter(label: string, score: number | undefined, text: string): string {
   return `<div class="tip-row${score === undefined ? ' na' : ''}"><span class="tip-k">${label}</span><span class="tip-bar"><i style="width:${pct}%"></i></span><span class="tip-v">${text}</span></div>`;
 }
 
+function ageText(months: number): string {
+  if (months < 1) return 'under a month';
+  if (months < 24) return `${Math.round(months)} month${Math.round(months) === 1 ? '' : 's'}`;
+  return `${Math.round(months / 12)} years`;
+}
+
 function days(ms: number): string {
   return `${Math.max(1, Math.round(ms / 864e5))}d`;
 }
@@ -305,6 +313,11 @@ function tipHtml(e: Entry): string {
     `<div class="tip-line"><span class="tip-k">momentum</span> +${m.gained.toLocaleString('en-US')} stars ${window} . ${perDayText(m.perDay)}</div>`,
     `<div class="tip-line"><span class="tip-k">durability</span> <b>${Math.round(d.score * 100)}</b>/100${d.archived ? ' . archived' : ''}</div>`,
     meter(
+      'age',
+      d.age?.score,
+      d.age ? `${ageText(d.age.months)} old` : 'creation date unknown',
+    ),
+    meter(
       'steady',
       d.consistency?.score,
       d.consistency ? `${d.consistency.activeWeeks} of 52 weeks with commits` : 'stats computing',
@@ -313,7 +326,7 @@ function tipHtml(e: Entry): string {
       'shared',
       d.spread?.score,
       d.spread
-        ? `top author ${Math.round(d.spread.topShare * 100)}% of 6mo commits . ${d.spread.authors} ${d.spread.authors === 1 ? 'person' : 'people'}`
+        ? `${d.spread.busFactor === 1 ? '1 person writes' : `${d.spread.busFactor} people write`} half the 6mo commits . ${d.spread.authors} ${d.spread.authors === 1 ? 'author' : 'authors'}`
         : 'no commits in 6mo',
     ),
     meter(

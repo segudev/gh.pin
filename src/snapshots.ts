@@ -2,7 +2,6 @@ import { db, type Pin, type Signals, type Snapshot, latestSnapshots } from './db
 import {
   RateLimitError,
   fetchContributorStats,
-  type RepoInfo,
   fetchRepo,
   fetchReleases,
   fetchRecentCommits,
@@ -21,8 +20,15 @@ export async function refreshPin(pin: Pin, opts: { force?: boolean } = {}): Prom
   const recent = await latestSnapshots(pin.id, 1);
   // pins from before the map existed have no signals yet: refresh them once
   const fresh = recent[0] && Date.now() - recent[0].takenAt < SIX_HOURS;
-  if (!opts.force && fresh && (await db.signals.get(pin.id))) {
-    return recent[0];
+  if (!opts.force && fresh) {
+    const sig = await db.signals.get(pin.id);
+    if (sig?.activityAt) return recent[0];
+    if (sig) {
+      // github was still computing contributor stats last time: ask again
+      // without redoing the whole snapshot
+      await safeRefreshSignals(pin);
+      return recent[0];
+    }
   }
 
   const sinceMs = Date.now() - THIRTY_DAYS;
@@ -85,21 +91,24 @@ export async function refreshPin(pin: Pin, opts: { force?: boolean } = {}): Prom
     }
   });
 
+  await safeRefreshSignals(pin, info.archived);
+  return snapshot;
+}
+
+async function safeRefreshSignals(pin: Pin, archived?: boolean): Promise<void> {
   try {
-    await refreshSignals(pin, info);
+    await refreshSignals(pin, archived);
   } catch (err) {
     if (err instanceof RateLimitError) throw err;
     console.error(`signals ${pin.id}`, err);
   }
-
-  return snapshot;
 }
 
 // map inputs: contributor stats, refetched at most once a day. (star history
 // can't be backfilled: github only lists stargazers to a repo's owner.)
-async function refreshSignals(pin: Pin, info: RepoInfo): Promise<void> {
+async function refreshSignals(pin: Pin, archived?: boolean): Promise<void> {
   const prev = (await db.signals.get(pin.id)) ?? { repoId: pin.id };
-  const next: Signals = { ...prev, archived: info.archived };
+  const next: Signals = { ...prev, ...(archived === undefined ? {} : { archived }) };
   const now = Date.now();
 
   const wantActivity = !prev.activityAt || now - prev.activityAt > DAY;

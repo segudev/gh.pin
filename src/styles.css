@@ -804,7 +804,7 @@ a { color: inherit; text-decoration: none; }
    labels stay inside the plot */
 .map-plot {
   position: relative;
-  padding: 8px 8px 34px 44px;
+  padding: 8px 8px 34px 60px;
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: 14px;
@@ -815,7 +815,9 @@ a { color: inherit; text-decoration: none; }
      quadrant labels so corner dots never cover them */
   --pad-t: 34px; --pad-r: 30px; --pad-b: 46px; --pad-l: 22px;
   position: relative;
-  height: clamp(400px, calc(100vh - 160px), 800px);
+  /* fit under the toolbar and above the fixed footer */
+  height: clamp(360px, calc(100vh - 190px), 800px);
+  height: clamp(360px, calc(100dvh - 190px), 800px);
 }
 .map-svg, .map-ticks, .map-dots {
   position: absolute;
@@ -850,7 +852,7 @@ a { color: inherit; text-decoration: none; }
 }
 .map-axis-x {
   position: absolute;
-  left: 66px; right: 38px; bottom: 10px;
+  left: 82px; right: 38px; bottom: 10px;
   display: flex; justify-content: space-between; align-items: baseline;
   font-size: var(--text-xs);
   color: var(--ink-3);

@@ -149,10 +149,11 @@ export async function fetchContributorStats(
   owner: string,
   repo: string,
 ): Promise<ContributorStat[] | null> {
-  for (let attempt = 0; attempt < 3; attempt++) {
+  // 202 means github started computing the stats; give it a few seconds
+  for (let attempt = 0; attempt < 4; attempt++) {
     const res = await gh(`/repos/${owner}/${repo}/stats/contributors`);
     if (res.status === 202) {
-      await new Promise((r) => setTimeout(r, 2000));
+      await new Promise((r) => setTimeout(r, 3000));
       continue;
     }
     if (res.status === 204) return [];
