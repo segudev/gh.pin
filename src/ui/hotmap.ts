@@ -12,6 +12,7 @@ interface Entry {
   snapCount: number;
   x: number; // laid-out pixel position inside the field
   y: number;
+  pts?: number[][]; // trail in svg units (0..1000), oldest first, ending at the dot
 }
 
 const Y_TICKS = [1, 5, 20, 100, 400];
@@ -164,6 +165,7 @@ function draw(): void {
   const sy = (y: number) => (y / h) * 1000;
   const trailSvg: string[] = [];
   for (const e of placed) {
+    e.pts = undefined;
     if (!e.trail.length) continue;
     const hue = hueOf(e.pin.id);
     const pts = e.trail.map((p) => [
@@ -171,20 +173,29 @@ function draw(): void {
       (1 - momentumY(p.momentum.perDay)) * 1000,
     ]);
     pts.push([sx(e.x), sy(e.y)]);
+    e.pts = pts;
+    const color = `oklch(60% 0.13 ${hue})`;
+    const parts: string[] = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const op = 0.18 + (0.5 * (i + 1)) / pts.length;
-      trailSvg.push(
-        `<line x1="${pts[i][0]}" y1="${pts[i][1]}" x2="${pts[i + 1][0]}" y2="${pts[i + 1][1]}" stroke="oklch(60% 0.13 ${hue})" stroke-opacity="${op.toFixed(2)}" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`,
+      parts.push(
+        `<line x1="${pts[i][0]}" y1="${pts[i][1]}" x2="${pts[i + 1][0]}" y2="${pts[i + 1][1]}" stroke="${color}" stroke-opacity="${op.toFixed(2)}" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`,
       );
     }
+    // the comet: the whole trajectory redrawn on hover, oldest point first
+    parts.push(
+      `<polyline class="trail-comet" points="${pts.map((p) => p.join(',')).join(' ')}" pathLength="1" fill="none" stroke="oklch(58% 0.17 ${hue})" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`,
+    );
     for (let i = 0; i < pts.length - 1; i++) {
       const op = 0.25 + (0.5 * (i + 1)) / pts.length;
-      trailSvg.push(
-        `<path d="M${pts[i][0]} ${pts[i][1]}h0" stroke="oklch(60% 0.13 ${hue})" stroke-opacity="${op.toFixed(2)}" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`,
+      parts.push(
+        `<path class="trail-pt" style="--i:${i}" d="M${pts[i][0]} ${pts[i][1]}h0" stroke="${color}" stroke-opacity="${op.toFixed(2)}" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`,
       );
     }
+    trailSvg.push(`<g class="trail" data-id="${esc(e.pin.id)}">${parts.join('')}</g>`);
   }
   $('mapTrails').innerHTML = trailSvg.join('');
+  delete $('mapMarks').dataset.id; // positions changed: rebuild tags on the next focus
 
   // reuse dot elements so focus and hover survive a redraw
   const dots = $('mapDots');
@@ -366,6 +377,7 @@ function showTip(id: string): void {
   tip.innerHTML = tipHtml(e);
   tip.hidden = false;
   for (const d of $('mapDots').querySelectorAll('.qdot')) d.classList.toggle('lifted', d === dot);
+  focusTrail(e);
 
   // dot coordinates are relative to the plotted area; the tip lives in the field
   const field = $('mapField');
@@ -387,6 +399,54 @@ function hideTip(): void {
   tipId = null;
   $('mapTip').hidden = true;
   for (const d of $('mapDots').querySelectorAll('.qdot.lifted')) d.classList.remove('lifted');
+  focusTrail(null);
+}
+
+// spotlight one repo: everything else dims, its trail redraws from 90 days
+// ago to today and each past position gets a small "90d" tag
+function focusTrail(e: Entry | null): void {
+  const field = $('mapField');
+  const trails = $('mapTrails');
+  const id = e?.pin.id;
+  field.classList.toggle('focusing', !!e);
+  let on: SVGGElement | undefined;
+  for (const g of trails.querySelectorAll<SVGGElement>('.trail')) {
+    const match = g.dataset.id === id;
+    if (match && !g.classList.contains('on')) on = g;
+    if (!match) g.classList.remove('on');
+  }
+  if (on) {
+    trails.appendChild(on); // paint above the other trails
+    on.getBoundingClientRect(); // commit the resting state so the draw-in plays
+    on.classList.add('on');
+  }
+
+  const marks = $('mapMarks');
+  if (!e?.pts || marks.dataset.id === id) {
+    if (!e?.pts) {
+      marks.replaceChildren();
+      delete marks.dataset.id;
+    }
+    return;
+  }
+  marks.dataset.id = id;
+  const now = Date.now();
+  const pts = e.pts;
+  const { width: w, height: h } = marks.getBoundingClientRect();
+  const [dx, dy] = pts[pts.length - 1];
+  marks.replaceChildren(
+    ...e.trail.flatMap((p, i) => {
+      // a tag sitting on the dot itself would hide behind it
+      if (Math.hypot(((pts[i][0] - dx) * w) / 1000, ((pts[i][1] - dy) * h) / 1000) < 34) return [];
+      const tag = document.createElement('span');
+      tag.className = 'trail-mark';
+      tag.style.left = `${pts[i][0] / 10}%`;
+      tag.style.top = `${pts[i][1] / 10}%`;
+      tag.style.setProperty('--i', String(i));
+      tag.textContent = `${Math.round((now - p.t) / 864e5)}d`;
+      return [tag];
+    }),
+  );
 }
 
 function esc(s: string): string {

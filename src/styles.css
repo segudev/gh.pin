@@ -819,7 +819,7 @@ a { color: inherit; text-decoration: none; }
   height: clamp(360px, calc(100vh - 190px), 800px);
   height: clamp(360px, calc(100dvh - 190px), 800px);
 }
-.map-svg, .map-ticks, .map-dots {
+.map-svg, .map-ticks, .map-marks, .map-dots {
   position: absolute;
   inset: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l);
 }
@@ -928,6 +928,7 @@ a { color: inherit; text-decoration: none; }
   border-radius: 50%;
   background: radial-gradient(circle, oklch(80% 0.17 65 / 0.85) 0%, oklch(72% 0.19 45 / 0.45) 45%, transparent 70%);
   opacity: 0;
+  transition: opacity 0.3s ease;
   pointer-events: none;
 }
 .qdot.ship-1 { --glow: 7px; }
@@ -942,9 +943,54 @@ a { color: inherit; text-decoration: none; }
   55%      { transform: scale(0.96); filter: brightness(0.94); }
   80%      { transform: scale(1.05) translateY(-2px); filter: brightness(1.06); }
 }
+
+/* spotlight: hovering or focusing a dot dims the rest of the map and replays
+   that repo's trajectory, oldest position first */
+.qdot { transition-property: left, top, transform, box-shadow, opacity, filter; }
+.map-field.focusing .qdot:not(.lifted) { opacity: 0.3; filter: grayscale(1); }
+.map-field.focusing .qdot:not(.lifted)::before { opacity: 0; }
+.trail { transition: opacity 0.3s ease; }
+.map-field.focusing .trail:not(.on) { opacity: 0.35; }
+.map-field.focusing .trail:not(.on) :is(line, path) { stroke: var(--ink-3); }
+.trail line { transition: stroke 0.3s ease, stroke-opacity 0.3s ease; }
+.trail.on line { stroke-opacity: 0.25; }
+.trail-comet { opacity: 0; stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+.trail.on .trail-comet {
+  opacity: 1;
+  animation: trail-draw 0.75s var(--ease-out) forwards;
+}
+@keyframes trail-draw { to { stroke-dashoffset: 0; } }
+.trail-pt { transition: stroke 0.3s ease, stroke-width 0.3s var(--ease-out), stroke-opacity 0.3s ease; }
+.trail.on .trail-pt {
+  stroke-width: 11;
+  stroke-opacity: 1;
+  transition-delay: calc(var(--i) * 0.22s + 0.1s);
+}
+.map-marks { pointer-events: none; z-index: 2; }
+.trail-mark {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 9px)) scale(0.6);
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  color: var(--ink-2);
+  opacity: 0;
+  animation: mark-pop 0.35s var(--ease-out) forwards;
+  animation-delay: calc(var(--i) * 0.22s + 0.15s);
+}
+@keyframes mark-pop {
+  to { opacity: 1; transform: translate(-50%, calc(-100% - 9px)) scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .qdot { transition: box-shadow 0.18s ease; }
+  .qdot { transition: box-shadow 0.18s ease, opacity 0.2s ease; }
   .qdot::before { animation: none !important; }
+  .trail.on .trail-comet { animation: none; stroke-dashoffset: 0; }
+  .trail.on .trail-pt { transition-delay: 0s; }
+  .trail-mark { animation: none; opacity: 1; transform: translate(-50%, calc(-100% - 9px)); }
 }
 
 .map-tip {
