@@ -1,7 +1,10 @@
 import type { Pin } from './db';
 import type { SortKey } from './lib/sort';
 
+export type View = 'wall' | 'map';
+
 export interface AppState {
+  view: View;
   pins: Pin[];
   filterTag: string | null;
   sortBy: SortKey;
@@ -13,6 +16,7 @@ export interface AppState {
 }
 
 let state: AppState = {
+  view: 'wall',
   pins: [],
   filterTag: null,
   sortBy: 'manual',

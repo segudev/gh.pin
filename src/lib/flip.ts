@@ -6,9 +6,9 @@ const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 export function withFlip(
   container: HTMLElement,
   mutate: () => void,
-  opts: { animateNew?: boolean } = {},
+  opts: { animateNew?: boolean; skip?: boolean } = {},
 ): void {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (opts.skip || matchMedia('(prefers-reduced-motion: reduce)').matches) {
     mutate();
     return;
   }

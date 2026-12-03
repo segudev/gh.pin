@@ -1,5 +1,8 @@
-import { db, type Pin, type Snapshot, latestSnapshots } from './db';
+import { db, type Pin, type Signals, type Snapshot, latestSnapshots } from './db';
 import {
+  RateLimitError,
+  fetchContributorStats,
+  type RepoInfo,
   fetchRepo,
   fetchReleases,
   fetchRecentCommits,
@@ -10,11 +13,15 @@ import { isoDate } from './lib/time';
 import { extractCoverCandidates } from './lib/cover';
 
 const SIX_HOURS = 6 * 60 * 60 * 1000;
-const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
+const THIRTY_DAYS = 30 * DAY;
+const ACTIVITY_WEEKS = 70; // 52-week window, read up to 90 days back for trails
 
 export async function refreshPin(pin: Pin, opts: { force?: boolean } = {}): Promise<Snapshot> {
   const recent = await latestSnapshots(pin.id, 1);
-  if (!opts.force && recent[0] && Date.now() - recent[0].takenAt < SIX_HOURS) {
+  // pins from before the map existed have no signals yet: refresh them once
+  const fresh = recent[0] && Date.now() - recent[0].takenAt < SIX_HOURS;
+  if (!opts.force && fresh && (await db.signals.get(pin.id))) {
     return recent[0];
   }
 
@@ -78,7 +85,43 @@ export async function refreshPin(pin: Pin, opts: { force?: boolean } = {}): Prom
     }
   });
 
+  try {
+    await refreshSignals(pin, info);
+  } catch (err) {
+    if (err instanceof RateLimitError) throw err;
+    console.error(`signals ${pin.id}`, err);
+  }
+
   return snapshot;
+}
+
+// map inputs: contributor stats, refetched at most once a day. (star history
+// can't be backfilled: github only lists stargazers to a repo's owner.)
+async function refreshSignals(pin: Pin, info: RepoInfo): Promise<void> {
+  const prev = (await db.signals.get(pin.id)) ?? { repoId: pin.id };
+  const next: Signals = { ...prev, archived: info.archived };
+  const now = Date.now();
+
+  const wantActivity = !prev.activityAt || now - prev.activityAt > DAY;
+  const stats = wantActivity ? await fetchContributorStats(pin.owner, pin.repo) : null;
+
+  if (stats) {
+    // bots (dependabot, renovate...) keep dead repos looking busy
+    const humans = stats.filter((s) => !s.author?.login.endsWith('[bot]'));
+    const weekSet = new Set<number>();
+    for (const s of humans) for (const w of s.weeks) weekSet.add(w.w);
+    const weeks = [...weekSet].sort((a, b) => a - b).slice(-ACTIVITY_WEEKS);
+    const authorCommits = humans
+      .map((s) => {
+        const byWeek = new Map(s.weeks.map((w) => [w.w, w.c]));
+        return weeks.map((w) => byWeek.get(w) ?? 0);
+      })
+      .filter((row) => row.some((c) => c > 0));
+    next.activityAt = now;
+    next.weeks = weeks.map((w) => w * 1000);
+    next.authorCommits = authorCommits;
+  }
+  await db.signals.put(next);
 }
 
 export async function loadOrFetchReadme(pin: Pin): Promise<string | null> {

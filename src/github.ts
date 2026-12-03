@@ -79,6 +79,7 @@ export interface RepoInfo {
   open_issues_count: number;
   pushed_at: string;
   created_at: string;
+  archived: boolean;
   topics: string[];
   owner: { avatar_url: string };
 }
@@ -97,7 +98,7 @@ export interface ReleaseInfo {
 }
 
 export async function fetchReleases(owner: string, repo: string): Promise<ReleaseInfo[]> {
-  const res = await gh(`/repos/${owner}/${repo}/releases?per_page=5`);
+  const res = await gh(`/repos/${owner}/${repo}/releases?per_page=10`);
   if (!res.ok) {
     if (res.status === 404) return [];
     throw new Error(`releases ${owner}/${repo}: ${res.status}`);
@@ -135,6 +136,31 @@ export async function fetchOpenPRCount(owner: string, repo: string): Promise<num
   }
   const body = (await res.json()) as unknown[];
   return body.length;
+}
+
+export interface ContributorStat {
+  author: { login: string } | null;
+  weeks: { w: number; c: number }[]; // w: week start, unix seconds
+}
+
+// GitHub computes these stats lazily: the first request answers 202 and
+// starts a job. retry briefly, then give up until the next refresh.
+export async function fetchContributorStats(
+  owner: string,
+  repo: string,
+): Promise<ContributorStat[] | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await gh(`/repos/${owner}/${repo}/stats/contributors`);
+    if (res.status === 202) {
+      await new Promise((r) => setTimeout(r, 2000));
+      continue;
+    }
+    if (res.status === 204) return [];
+    if (!res.ok) return null;
+    const body = await res.json();
+    return Array.isArray(body) ? body : null;
+  }
+  return null;
 }
 
 export interface ReadmePayload {

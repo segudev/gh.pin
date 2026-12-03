@@ -78,6 +78,10 @@
         <input id="addInput" aria-label="add a pin: paste a github url or owner/repo" placeholder="add owner/repo or github url" autocomplete="off" spellcheck="false">
       </form>
       <div class="filter" id="filter" role="group" aria-label="filter by tag"></div>
+      <div class="view-toggle" id="viewToggle" role="group" aria-label="view">
+        <button type="button" data-view="wall" aria-pressed="true">wall</button>
+        <button type="button" data-view="map" aria-pressed="false">map</button>
+      </div>
       <label class="sort">
         <span class="k">sort</span>
         <select id="sort"></select>
@@ -85,7 +89,28 @@
       </label>
     </div>
     <div class="grid" id="grid"></div>
-    <p class="sr-only" id="cardKeys">Enter opens the readme. Arrow keys move between pins. In custom order, Alt plus an arrow key moves the pin. Delete unpins.</p>
+    <section class="map" id="map" hidden aria-label="hotness map: momentum against durability">
+      <div class="map-plot">
+        <span class="map-axis-y" aria-hidden="true">momentum . new stars per day</span>
+        <div class="map-field" id="mapField">
+          <svg class="map-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+            <line class="map-mid" x1="500" y1="0" x2="500" y2="1000" vector-effect="non-scaling-stroke"/>
+            <line class="map-mid" x1="0" y1="500" x2="1000" y2="500" vector-effect="non-scaling-stroke"/>
+            <g id="mapTrails"></g>
+          </svg>
+          <div class="map-ticks" id="mapTicks" aria-hidden="true"></div>
+          <span class="map-q q-tl" aria-hidden="true">rockets<small>hot, fragile</small></span>
+          <span class="map-q q-tr" aria-hidden="true">pillars<small>hot, built to last</small></span>
+          <span class="map-q q-bl" aria-hidden="true">fading<small>quiet, fragile</small></span>
+          <span class="map-q q-br" aria-hidden="true">workhorses<small>quiet, built to last</small></span>
+          <div class="map-dots" id="mapDots"></div>
+          <div class="map-tip" id="mapTip" role="tooltip" hidden></div>
+        </div>
+        <span class="map-axis-x" aria-hidden="true"><span>fragile</span>durability<span>built to last</span></span>
+      </div>
+      <div class="map-pending" id="mapPending" hidden></div>
+    </section>
+    <p class="sr-only" id="cardKeys">Enter opens the readme. Arrow keys move between pins, on the wall and on the map. In custom order, Alt plus an arrow key moves the pin. Delete unpins.</p>
     <div class="sr-only" id="announce" role="status" aria-live="polite"></div>
     <div class="empty-state" id="emptyState" hidden>
       <img class="logo" src="/logo.png" alt="gh.pin logo" width="240" height="263">

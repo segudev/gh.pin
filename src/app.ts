@@ -4,6 +4,7 @@ import { render } from './render';
 import { initAddPin, initGlobalPaste, openSettingsDialog, maybePromptForToken } from './ui/addPin';
 import { initFilter } from './ui/filter';
 import { initSort } from './ui/sort';
+import { initViewToggle } from './ui/hotmap';
 import { initDrawer, selectPin, collapseSidebar } from './ui/drawer';
 import { initDrag, saveVisibleOrder } from './ui/drag';
 import { withFlip } from './lib/flip';
@@ -16,6 +17,7 @@ async function boot(): Promise<void> {
   initGlobalPaste();
   initFilter();
   await initSort();
+  await initViewToggle();
   initDrawer();
   initDrag();
 
@@ -103,8 +105,10 @@ function initKeyboard(): void {
   });
 }
 
+// the pins arrow keys move between: wall cards, or avatars on the map
 function gridCards(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('.grid .card[data-id]')];
+  const sel = getState().view === 'map' ? '.map .qdot[data-id]' : '.grid .card[data-id]';
+  return [...document.querySelectorAll<HTMLElement>(sel)];
 }
 
 function moveSelection(key: string): void {
@@ -127,6 +131,10 @@ async function moveSelectedPin(key: string): Promise<void> {
   const cards = gridCards();
   const current = cards.find((c) => c.dataset.id === state.selectedId);
   if (!current || reordering) return;
+  if (state.view === 'map') {
+    announce('pins sit where their scores put them; switch to the wall to rearrange');
+    return;
+  }
   if (state.sortBy !== 'manual') {
     announce('switch to custom order to rearrange pins');
     return;

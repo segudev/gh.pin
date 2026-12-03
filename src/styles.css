@@ -178,6 +178,32 @@ a { color: inherit; text-decoration: none; }
   pointer-events: none;
 }
 
+/* ---------- view toggle: wall | map ---------- */
+.view-toggle {
+  flex: none;
+  display: flex;
+  margin-left: auto;
+  margin-bottom: 6px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  font-size: var(--text-sm);
+}
+.view-toggle button {
+  padding: 1px 11px;
+  border-radius: 999px;
+  color: var(--ink-3);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.view-toggle button:hover { color: var(--ink); }
+.view-toggle button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+}
+.view-toggle + .sort { margin-left: 0; }
+.sort[hidden], .grid[hidden], .map[hidden] { display: none; }
+
 /* phone: add + sort share the first row, tags scroll sideways on the second,
    so the wall starts above the fold instead of under three rows of pills */
 @media (max-width: 640px) {
@@ -185,6 +211,7 @@ a { color: inherit; text-decoration: none; }
   .add { flex: 1 1 0; min-width: 0; margin-bottom: 0; }
   .add input, .add:focus-within input { flex: 1; width: auto; }
   .sort { order: 2; margin-bottom: 0; }
+  .view-toggle { order: 2; margin-bottom: 0; }
   .sort .k {
     position: absolute; width: 1px; height: 1px; overflow: hidden;
     clip: rect(0 0 0 0); white-space: nowrap;
@@ -230,7 +257,9 @@ a { color: inherit; text-decoration: none; }
 /* no pins: the toolbar is just the add input, centered under the logo */
 .grid-wrap.is-empty .grid,
 .grid-wrap.is-empty .filter,
-.grid-wrap.is-empty .sort { display: none; }
+.grid-wrap.is-empty .sort,
+.grid-wrap.is-empty .view-toggle,
+.grid-wrap.is-empty .map { display: none; }
 .grid-wrap.is-empty .toolbar { order: 2; padding: 0; }
 .grid-wrap.is-empty .add { height: 40px; margin: 0; padding: 0 16px; }
 .grid-wrap.is-empty .add input,
@@ -770,6 +799,227 @@ a { color: inherit; text-decoration: none; }
 .prose strong { font-weight: 500; color: var(--ink); }
 .prose img { max-width: 100%; height: auto; }
 
+/* ---------- hotness map ---------- */
+/* x: durability, y: momentum (log). the field is inset so edge dots and their
+   labels stay inside the plot */
+.map-plot {
+  position: relative;
+  padding: 8px 8px 34px 44px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+.map-field {
+  /* plotted area sits inside the field; the band around it holds the
+     quadrant labels so corner dots never cover them */
+  --pad-t: 34px; --pad-r: 30px; --pad-b: 46px; --pad-l: 22px;
+  position: relative;
+  height: clamp(400px, calc(100vh - 160px), 800px);
+}
+.map-svg, .map-ticks, .map-dots {
+  position: absolute;
+  inset: var(--pad-t) var(--pad-r) var(--pad-b) var(--pad-l);
+}
+.map-svg {
+  /* replaced element: inset alone does not size it */
+  width: calc(100% - var(--pad-l) - var(--pad-r));
+  height: calc(100% - var(--pad-t) - var(--pad-b));
+  overflow: visible;
+}
+.map-mid { stroke: var(--rule); stroke-width: 1; stroke-dasharray: 4 5; }
+.map-ticks { pointer-events: none; }
+.map-tick {
+  position: absolute;
+  left: -62px;
+  width: 40px;
+  transform: translateY(50%);
+  text-align: right;
+  font-family: var(--mono);
+  font-size: var(--text-2xs);
+  color: var(--ink-3);
+}
+.map-axis-y {
+  position: absolute;
+  left: 4px; top: 50%;
+  transform: translate(-50%, -50%) rotate(-90deg) translateY(12px);
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+  letter-spacing: 0.02em;
+}
+.map-axis-x {
+  position: absolute;
+  left: 66px; right: 38px; bottom: 10px;
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}
+.map-axis-x span { font-style: italic; }
+.map-q {
+  position: absolute;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  pointer-events: none;
+}
+.map-q small {
+  display: inline;
+  margin-left: 6px;
+  font-size: var(--text-2xs);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  font-style: italic;
+}
+.q-tl { top: 6px; left: 8px; }
+.q-tr { top: 6px; right: 8px; text-align: right; }
+.q-bl { bottom: 6px; left: 8px; }
+.q-br { bottom: 6px; right: 8px; text-align: right; }
+
+.qdot {
+  position: absolute;
+  width: 34px; height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--ring), var(--shadow-sm);
+  transition: left 0.5s var(--ease-out), top 0.5s var(--ease-out), transform 0.18s var(--ease-out), box-shadow 0.18s ease;
+  z-index: 1;
+}
+.qdot img {
+  position: relative;
+  display: block;
+  width: 100%; height: 100%;
+  border-radius: 50%;
+  z-index: 1;
+}
+.qdot:hover, .qdot.lifted { transform: scale(1.15); z-index: 4; }
+.qdot:focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
+.qdot.selected { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4.5px var(--ink), var(--shadow-md); z-index: 3; }
+.qlabel {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 110px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--text-2xs);
+  line-height: 1.3;
+  color: var(--ink-2);
+  background: var(--veil);
+  padding: 0 4px;
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 1;
+}
+.qdot:hover .qlabel, .qdot.lifted .qlabel, .qdot.selected .qlabel { color: var(--ink); max-width: none; }
+
+/* shipping glow: one release in 30 days smoulders, four or more blaze.
+   size grows with the level too, so it never relies on color alone */
+.qdot::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--glow, 0px) * -1);
+  border-radius: 50%;
+  background: radial-gradient(circle, oklch(80% 0.17 65 / 0.85) 0%, oklch(72% 0.19 45 / 0.45) 45%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+.qdot.ship-1 { --glow: 7px; }
+.qdot.ship-2 { --glow: 12px; }
+.qdot.ship-3 { --glow: 18px; }
+.qdot.ship-1::before { opacity: 0.55; animation: flicker 2.8s ease-in-out infinite; }
+.qdot.ship-2::before { opacity: 0.8; animation: flicker 1.9s ease-in-out infinite; }
+.qdot.ship-3::before { opacity: 1; animation: flicker 1.2s ease-in-out infinite; }
+@keyframes flicker {
+  0%, 100% { transform: scale(1); filter: brightness(1); }
+  30%      { transform: scale(1.08) translateY(-1px); filter: brightness(1.12); }
+  55%      { transform: scale(0.96); filter: brightness(0.94); }
+  80%      { transform: scale(1.05) translateY(-2px); filter: brightness(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qdot { transition: box-shadow 0.18s ease; }
+  .qdot::before { animation: none !important; }
+}
+
+.map-tip {
+  position: absolute;
+  width: 300px;
+  max-width: calc(100vw - 48px);
+  padding: 12px 14px;
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 10px;
+  box-shadow: var(--shadow-md);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+  pointer-events: none;
+  z-index: 10;
+}
+.map-tip[hidden] { display: none; }
+.tip-title { font-size: var(--text-md); margin-bottom: 6px; color: color-mix(in oklch, var(--bg) 70%, transparent); }
+.tip-title b { font-weight: 500; color: var(--bg); }
+.tip-line { margin-top: 2px; }
+.tip-line b { font-weight: 600; }
+.tip-k { display: inline-block; min-width: 64px; color: color-mix(in oklch, var(--bg) 62%, transparent); }
+.tip-row { display: grid; grid-template-columns: 64px 44px 1fr; align-items: center; gap: 8px; margin-top: 4px; }
+.tip-row:first-of-type { margin-top: 8px; }
+.tip-row .tip-k { min-width: 0; padding-left: 8px; }
+.tip-bar { height: 5px; border-radius: 3px; background: color-mix(in oklch, var(--bg) 18%, transparent); overflow: hidden; }
+.tip-bar i { display: block; height: 100%; background: var(--bg); border-radius: 3px; }
+.tip-row.na .tip-v { color: color-mix(in oklch, var(--bg) 55%, transparent); font-style: italic; }
+.tip-line.ship { margin-top: 8px; color: oklch(85% 0.12 70); }
+.tip-line.trail { margin-top: 8px; color: color-mix(in oklch, var(--bg) 70%, transparent); }
+
+.map-pending {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+  margin-top: 14px;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
+}
+.map-pending[hidden] { display: none; }
+.map-pending .k { margin-right: 4px; font-style: italic; }
+.pending-item {
+  position: relative;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 10px 2px 3px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--ink-2);
+}
+.pending-item img { width: 16px; height: 16px; border-radius: 50%; }
+.pending-item:hover { color: var(--ink); }
+.pending-item::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 7px); left: 0;
+  width: max-content; max-width: 240px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: var(--ink); color: var(--bg);
+  font-size: var(--text-xs);
+  white-space: normal;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+  z-index: 6;
+}
+.pending-item:hover::after, .pending-item:focus-visible::after { opacity: 1; transition-delay: 0.2s; }
+
+@media (max-width: 640px) {
+  .map-plot { padding: 6px 4px 30px 30px; }
+  .map-field { --pad-t: 30px; --pad-r: 22px; --pad-b: 42px; --pad-l: 18px; height: clamp(360px, 70vh, 580px); }
+  .map-tick { left: -46px; width: 30px; }
+  .map-axis-y { display: none; } /* ticks read as stars/day already */
+  .map-axis-x { left: 46px; right: 22px; }
+  .qdot { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
+  .qlabel { max-width: 76px; }
+  .map-q small { display: none; }
+}
+
 /* ---------- mobile ---------- */
 @media (max-width: 800px), (max-height: 500px) and (pointer: coarse) {
   .grid-wrap {
@@ -876,6 +1126,7 @@ a { color: inherit; text-decoration: none; }
   .cover-nav { width: 32px; height: 32px; }
   /* iOS zooms the page into any focused field under 16px */
   .add input, .card .tag-input, .sort select, .dialog input { font-size: 16px; }
+  .view-toggle button { padding: 6px 13px; }
 }
 
 /* no hover on touch screens: the card toolbar and cover arrows are the only

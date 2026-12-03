@@ -10,6 +10,7 @@ import { buildSidebarContext, renderSidebar } from './ui/sidebarRender';
 import { selectPin } from './ui/drawer';
 import { refreshPin } from './snapshots';
 import { setState, getState } from './state';
+import { renderMap, markMapSelection } from './ui/hotmap';
 
 const cardSnapshots = new Map<string, Snapshot[]>();
 const cardEls = new Map<string, HTMLElement>();
@@ -31,19 +32,28 @@ export async function render(state: AppState): Promise<void> {
   const gridKey =
     filtered
       .map((p) => `${p.id};${p.tags.join(',')};${p.coverUrl ?? ''};${(p.coverCandidates ?? []).length}`)
-      .join('|') + `#${state.filterTag}#${state.sortBy}#${state.tick}`;
+      .join('|') + `#${state.filterTag}#${state.sortBy}#${state.tick}#${state.view}`;
 
   if (gridKey !== lastGridKey) {
     lastGridKey = gridKey;
-    await Promise.all(
-      filtered.map(async (pin) => {
-        cardSnapshots.set(pin.id, await latestSnapshots(pin.id, 30));
-      }),
-    );
-    // sort after loading: most keys read the latest snapshot
-    const visible = sortPins(filtered, state.sortBy, (id) => cardSnapshots.get(id) ?? []);
-    renderFilter(state);
-    renderGrid(state, visible);
+    const onMap = state.view === 'map';
+    document.getElementById('map')!.hidden = !onMap;
+    document.querySelector<HTMLElement>('.sort')!.hidden = onMap;
+    if (onMap) {
+      document.getElementById('grid')!.hidden = true;
+      renderFilter(state);
+      await renderMap(filtered);
+    } else {
+      await Promise.all(
+        filtered.map(async (pin) => {
+          cardSnapshots.set(pin.id, await latestSnapshots(pin.id, 30));
+        }),
+      );
+      // sort after loading: most keys read the latest snapshot
+      const visible = sortPins(filtered, state.sortBy, (id) => cardSnapshots.get(id) ?? []);
+      renderFilter(state);
+      renderGrid(state, visible);
+    }
   }
 
   applySelection(state);
@@ -103,6 +113,9 @@ let hasRenderedGrid = false;
 function renderGrid(state: AppState, visible: Pin[]): void {
   const grid = document.getElementById('grid')!;
   if (!hasRenderedGrid) watchGridWidth(grid);
+  // coming back from the map: hidden cards measure as 0x0, so skip the FLIP
+  const wasHidden = grid.hidden;
+  grid.hidden = false;
   const rows = state.sortBy !== 'manual' && visible.length > 0;
   // re-parenting a card (or rebuilding its chips) blurs it; keep keyboard
   // users on the same pin instead of dropping them back to <body>
@@ -128,7 +141,7 @@ function renderGrid(state: AppState, visible: Pin[]): void {
       });
       layoutGrid(grid, cards, rows);
     },
-    { animateNew: hasRenderedGrid },
+    { animateNew: hasRenderedGrid, skip: wasHidden },
   );
   hasRenderedGrid = true;
   if (focusedCard?.isConnected && !grid.contains(document.activeElement)) {
@@ -287,6 +300,7 @@ function applySelection(state: AppState): void {
     }
   }
   lastSelectedId = state.selectedId;
+  markMapSelection(state.selectedId);
   document.getElementById('layout')!.classList.toggle('sb-open', state.selectedId !== null);
 }
 
@@ -495,7 +509,7 @@ function renderFooter(state: AppState): void {
   const parts: string[] = [];
   parts.push(`${state.pins.length} pins`);
   // native drag and drop is mouse-only; touch users would read a false promise
-  if (state.pins.length > 0 && state.sortBy === 'manual' && matchMedia('(pointer: fine)').matches) {
+  if (state.pins.length > 0 && state.view === 'wall' && state.sortBy === 'manual' && matchMedia('(pointer: fine)').matches) {
     parts.push('drag to rearrange');
   }
   if (state.rateRemaining !== null && state.rateLimit !== null) {
